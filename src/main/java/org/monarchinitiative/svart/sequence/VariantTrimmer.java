@@ -6,6 +6,9 @@ import org.monarchinitiative.svart.VariantType;
 
 import java.util.Objects;
 
+import static org.monarchinitiative.svart.sequence.VariantTrimmer.BaseRetentionStrategy.REMOVING;
+import static org.monarchinitiative.svart.sequence.VariantTrimmer.BaseRetentionStrategy.RETAINING;
+
 /**
  * Utility class for trimming/minimising variants. There are multiple ways a variant can be trimmed, depending on the
  * source and use case. Svart is agnostic to which, if any trimming is applied, however it is generally recommended to
@@ -21,7 +24,7 @@ import java.util.Objects;
  * <p>
  * For more information of the reasons to trim and various methods of trimming, see these resources:
  * <p>
- * Multi-allelic sites <a href="https://macarthurlab.org/2014/04/28/converting-genetic-variants-to-their-minimal-representation"/>converting-genetic-variants-to-their-minimal-representation</a>
+ * Multi-allelic sites <a href="https://macarthurlab.org/2014/04/28/converting-genetic-variants-to-their-minimal-representation">converting-genetic-variants-to-their-minimal-representation</a>
  * <p>
  * Normalisation
  * <p>
@@ -36,23 +39,90 @@ import java.util.Objects;
  *
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  */
-public abstract class VariantTrimmer {
+public final class VariantTrimmer {
 
-    private static final BaseRetentionStrategy RETAINING = new RetainingCommonBase();
-    private static final BaseRetentionStrategy REMOVING = new RemovingCommonBase();
+    // The built-in strategies are singletons, so the trimmers using them can be too.
+    private static final VariantTrimmer LEFT_RETAINING = new VariantTrimmer(true, RETAINING);
+    private static final VariantTrimmer LEFT_REMOVING = new VariantTrimmer(true, REMOVING);
+    private static final VariantTrimmer RIGHT_RETAINING = new VariantTrimmer(false, RETAINING);
+    private static final VariantTrimmer RIGHT_REMOVING = new VariantTrimmer(false, REMOVING);
 
     private static final String REF_STRING_CANNOT_BE_NULL = "REF string cannot be null";
     private static final String ALT_STRING_CANNOT_BE_NULL = "ALT string cannot be null";
 
-    private VariantTrimmer() {
+    private final boolean leftShifting;
+    private final BaseRetentionStrategy baseRetentionStrategy;
+
+    private VariantTrimmer(boolean leftShifting, BaseRetentionStrategy baseRetentionStrategy) {
+        this.leftShifting = leftShifting;
+        this.baseRetentionStrategy = baseRetentionStrategy;
     }
 
-    public abstract boolean canTrim(String ref, String alt);
-
-    public abstract VariantPosition trim(Strand strand, int start, String ref, String alt);
+    /**
+     * Returns an instance of a {@link VariantTrimmer} which will "left-shift" any input variants. This should be used
+     * on any multi-alleleic sites from a VCF along with {@link #retainingCommonBase()}. Variants to be further
+     * processed by the VOCA should also use this method but choose {@link #removingCommonBase()} such that pure
+     * insertions or deletions will have an empty ref/alt base once fully trimmed.
+     * <p>
+     * The returned trimmer will safely handle variants provided on either strand.
+     *
+     * @param baseRetentionStrategy Indicates how the trimmer will handle any common prefix or suffix between the REF and
+     *                              ALT allele, once trimmed.
+     * @return an instance of the trimmer which will "left-shift" any variants.
+     */
+    public static VariantTrimmer leftShiftingTrimmer(BaseRetentionStrategy baseRetentionStrategy) {
+        Objects.requireNonNull(baseRetentionStrategy, "baseRetentionStrategy cannot be null");
+        return switch (baseRetentionStrategy) {
+            case RETAINING -> LEFT_RETAINING;
+            case REMOVING -> LEFT_REMOVING;
+        };
+    }
 
     /**
-     * Trims the input {@link GenomicVariant} according to the type of trimmmer this was called from. Symbolic, Breaked
+     * Returns an instance of a {@link VariantTrimmer} which will "right-shift" any input variants. This should be used
+     * for variants to be reported in HGVS along with {@link #removingCommonBase()}.
+     * <p>
+     * The returned trimmer will safely handle variants provided on either strand.
+     *
+     * @param baseRetentionStrategy Indicates how the trimmer will handle any common prefix or suffix between the REF and
+     *                              ALT allele, once trimmed.
+     * @return an instance of the trimmer which will "right-shift" any variants.
+     */
+    public static VariantTrimmer rightShiftingTrimmer(BaseRetentionStrategy baseRetentionStrategy) {
+        Objects.requireNonNull(baseRetentionStrategy, "baseRetentionStrategy cannot be null");
+        return switch (baseRetentionStrategy) {
+            case RETAINING -> RIGHT_RETAINING;
+            case REMOVING -> RIGHT_REMOVING;
+        };
+    }
+
+    /**
+     * Returns true if the trimmer can trim the given REF and ALT alleles.
+     */
+    public boolean canTrim(String ref, String alt) {
+        return baseRetentionStrategy.canTrim(ref, alt);
+    }
+
+    /**
+     * Trims the variant according to the shift direction and {@link BaseRetentionStrategy} of this trimmer. A
+     * left-shift on the positive strand is a right-shift on the negative strand and vice versa, so this method
+     * will safely handle variants provided on either strand.
+     * <p>
+     * Breakend alleles are returned unchanged. Large symbolic alleles e.g. {@code <DEL>} are returned unchanged when
+     * {@link BaseRetentionStrategy#RETAINING}, or with the start incremented and an empty REF when
+     * {@link BaseRetentionStrategy#REMOVING}.
+     */
+    public VariantPosition trim(Strand strand, int start, String ref, String alt) {
+        return shiftsLeft(strand) ? baseRetentionStrategy.leftShift(start, ref, alt) : baseRetentionStrategy.rightShift(start, ref, alt);
+    }
+
+    private boolean shiftsLeft(Strand strand) {
+        // left on the positive strand is right on the negative strand and vice versa
+        return (strand == Strand.POSITIVE) == leftShifting;
+    }
+
+    /**
+     * Trims the input {@link GenomicVariant} according to the type of trimmer this was called from. Symbolic, breakend
      * and fully trimmed sequence variants will be returned as input. Trimmable variants will have a new trimmed instance
      * returned.
      *
@@ -68,247 +138,37 @@ public abstract class VariantTrimmer {
         String ref = genomicVariant.ref();
         String alt = genomicVariant.alt();
         if (canTrim(ref, alt)) {
-            VariantPosition trimmed = trim(genomicVariant.strand(), genomicVariant.start(), ref, alt);
+            VariantPosition trimmed = trimTrimmable(genomicVariant.strand(), genomicVariant.start(), ref, alt);
             return GenomicVariant.of(genomicVariant.contig(), genomicVariant.id(), genomicVariant.strand(), genomicVariant.coordinateSystem(), trimmed.start(), trimmed.ref(), trimmed.alt());
         }
         return genomicVariant;
     }
 
     /**
-     * Returns an instance of a {@link VariantTrimmer} which will "left-shift" any input variants. This should be used
-     * on any multi-alleleic sites from a VCF along with {@link #retainingCommonBase()}. Variants to be further
-     * processed by the VOCA should also use this method but choose {@link #removingCommonBase()} such that pure
-     * insertions or deletions will have an empty ref/alt base once fully trimmed.
-     *
-     * @param baseRetentionStrategy Indicates how the trimmer will handle any common prefix or suffix between the REF and
-     *                              ALT allele, once trimmed.
-     * @return an instance of the trimmer which will "left-shift" any variants.
+     * Trims sequence alleles which are already known to be trimmable i.e. {@link #canTrim(String, String)} returned
+     * true, skipping the symbolic and {@link BaseRetentionStrategy#cantTrim(String, String)} checks.
      */
-    public static VariantTrimmer leftShiftingTrimmer(BaseRetentionStrategy baseRetentionStrategy) {
-        return new LeftShiftingTrimmer(baseRetentionStrategy);
+    private VariantPosition trimTrimmable(Strand strand, int start, String ref, String alt) {
+        return shiftsLeft(strand) ? baseRetentionStrategy.trimSuffixThenPrefix(start, ref, alt) : baseRetentionStrategy.trimPrefixThenSuffix(start, ref, alt);
     }
 
-    private static class LeftShiftingTrimmer extends VariantTrimmer {
-
-        private final BaseRetentionStrategy baseRetentionStrategy;
-
-        private LeftShiftingTrimmer(BaseRetentionStrategy baseRetentionStrategy) {
-            this.baseRetentionStrategy = baseRetentionStrategy;
-        }
-
-        /**
-         * This method will "left-shift" any input variants. It should be used on any multi-alleleic sites from a VCF along
-         * with {@link #retainingCommonBase()}. Variants to be further processed by the VOCA should also use this method but
-         * choose {@link #removingCommonBase()} such that pure insertions or deletions will have an empty ref/alt base once
-         * fully trimmed.
-         * <p>
-         * This method will safely handle variants provided on either strand.
-         *
-         * @return a left-shifted trimmed variant according to the {@link BaseRetentionStrategy} of the {@link VariantTrimmer}.
-         */
-        @Override
-        public VariantPosition trim(Strand strand, int start, String ref, String alt) {
-            return strand == Strand.POSITIVE ? leftShift(start, ref, alt, baseRetentionStrategy) : rightShift(start, ref, alt, baseRetentionStrategy);
-        }
-
-        @Override
-        public boolean canTrim(String ref, String alt) {
-            Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
-            Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
-            return !baseRetentionStrategy.cantTrim(ref, alt) && (canRightTrim(ref, alt) || canLeftTrim(ref, alt));
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            LeftShiftingTrimmer that = (LeftShiftingTrimmer) o;
-            return baseRetentionStrategy.equals(that.baseRetentionStrategy);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(baseRetentionStrategy);
-        }
-
-        @Override
-        public String toString() {
-            return "LeftShiftingTrimmer{" +
-                   "baseRetentionStrategy=" + baseRetentionStrategy +
-                   '}';
-        }
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof VariantTrimmer that)) return false;
+        return leftShifting == that.leftShifting && baseRetentionStrategy.equals(that.baseRetentionStrategy);
     }
 
-    /**
-     * Returns an instance of a {@link VariantTrimmer} which will "right-shift" any input variants. This should be used
-     * for variants to be reported in HGVS along with {@link #removingCommonBase()}.
-     *
-     * @param baseRetentionStrategy Indicates how the trimmer will handle any common prefix or suffix between the REF and
-     *                              ALT allele, once trimmed.
-     * @return an instance of the trimmer which will "right-shift" any variants.
-     */
-    public static VariantTrimmer rightShiftingTrimmer(BaseRetentionStrategy baseRetentionStrategy) {
-        return new RightShiftingTrimmer(baseRetentionStrategy);
+    @Override
+    public int hashCode() {
+        return Objects.hash(leftShifting, baseRetentionStrategy);
     }
 
-    private static class RightShiftingTrimmer extends VariantTrimmer {
-
-        private final BaseRetentionStrategy baseRetentionStrategy;
-
-        private RightShiftingTrimmer(BaseRetentionStrategy baseRetentionStrategy) {
-            this.baseRetentionStrategy = baseRetentionStrategy;
-        }
-
-        /**
-         * This method will "right-shift" any input variants. It should be used for variants to be reported in HGVS along
-         * with {@link #removingCommonBase()}.
-         * <p>
-         * This method will safely handle variants provided on either strand.
-         *
-         * @return a right-shifted trimmed variant according to the {@link BaseRetentionStrategy} of the {@link VariantTrimmer}.
-         */
-        @Override
-        public VariantPosition trim(Strand strand, int start, String ref, String alt) {
-            return strand == Strand.POSITIVE ? rightShift(start, ref, alt, baseRetentionStrategy) : leftShift(start, ref, alt, baseRetentionStrategy);
-        }
-
-        @Override
-        public boolean canTrim(String ref, String alt) {
-            Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
-            Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
-            return !baseRetentionStrategy.cantTrim(ref, alt) && (canLeftTrim(ref, alt) || canRightTrim(ref, alt));
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            RightShiftingTrimmer that = (RightShiftingTrimmer) o;
-            return baseRetentionStrategy.equals(that.baseRetentionStrategy);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(baseRetentionStrategy);
-        }
-
-        @Override
-        public String toString() {
-            return "RightShiftingTrimmer{" +
-                   "baseRetentionStrategy=" + baseRetentionStrategy +
-                   '}';
-        }
-    }
-
-    /**
-     * This method will "left-shift" any input variants. It should be used on any multi-alleleic sites from a VCF along
-     * with {@link #retainingCommonBase()}. Variants to be further processed by the VOCA should also use this method but
-     * choose {@link #removingCommonBase()} such that pure insertions or deletions will have an empty ref/alt base once
-     * fully trimmed.
-     * <p>
-     * <b>WARNING!! STRAND IS IMPORTANT! IT IS ASSUMED VARIANTS ARE PROVIDED ON THE POSITIVE STRAND.</b> The
-     * {@link LeftShiftingTrimmer#trimVariant} method will safely handle strandedness.
-     *
-     * @param baseRetentionStrategy Indicates how the trimmer will handle any common prefix or suffix between the REF and
-     *                              ALT allele, once trimmed.
-     * @return a left-shifted trimmed variant.
-     */
-    static VariantPosition leftShift(int start, String ref, String alt, BaseRetentionStrategy baseRetentionStrategy) {
-        // copy these here in order not to change input params
-        int trimStart = start;
-        String trimRef = Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
-        String trimAlt = Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
-
-        if (VariantType.isLargeSymbolic(alt)) {
-            return baseRetentionStrategy.trimLargeSymbolic(start, ref, alt);
-        }
-
-        if (baseRetentionStrategy.cantTrim(ref, alt)) {
-            return new VariantPosition(start, ref, alt);
-        }
-
-        // Can't do left alignment as have no reference seq and are assuming this has happened already.
-        // Therefore check the sequence is first right trimmed, then left trimmed as per the wiki link above.
-
-        // trim right side
-        if (canRightTrim(trimRef, trimAlt)) {
-            int rightIdx = baseRetentionStrategy.findRightIndex(ref, alt);
-            if (rightIdx > 0) {
-                trimRef = ref.substring(0, ref.length() - rightIdx);
-                trimAlt = alt.substring(0, alt.length() - rightIdx);
-            }
-        }
-
-        // trim left side
-        if (canLeftTrim(trimRef, trimAlt)) {
-            int leftIdx = baseRetentionStrategy.findleftIndex(trimRef, trimAlt);
-            if (leftIdx > 0) {
-                trimStart += leftIdx;
-                trimRef = trimRef.substring(leftIdx);
-                trimAlt = trimAlt.substring(leftIdx);
-            }
-        }
-
-        return new VariantPosition(trimStart, trimRef, trimAlt);
-    }
-
-    /**
-     * This method will "right-shift" any input variants. It should be used for variants to be reported in HGVS along
-     * with {@link #removingCommonBase()}.
-     * <p>
-     * <b>WARNING!! STRAND IS IMPORTANT! IT IS ASSUMED VARIANTS ARE PROVIDED ON THE POSITIVE STRAND.</b> The
-     * {@link RightShiftingTrimmer#trimVariant} method will safely handle strandedness.
-     *
-     * @param baseRetentionStrategy Indicates how the trimmer will handle any common prefix or suffix between the REF and
-     *                              ALT allele, once trimmed.
-     * @return a right-shifted trimmed variant.
-     */
-    static VariantPosition rightShift(int start, String ref, String alt, BaseRetentionStrategy baseRetentionStrategy) {
-        // copy these here in order not to change input params
-        int trimStart = start;
-        String trimRef = Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
-        String trimAlt = Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
-
-        if (VariantType.isLargeSymbolic(alt)) {
-            return baseRetentionStrategy.trimLargeSymbolic(start, ref, alt);
-        }
-
-        if (baseRetentionStrategy.cantTrim(ref, alt)) {
-            return new VariantPosition(start, ref, alt);
-        }
-
-        // trim left side
-        if (canLeftTrim(trimRef, trimAlt)) {
-            int leftIdx = baseRetentionStrategy.findleftIndex(trimRef, trimAlt);
-            if (leftIdx > 0) {
-                trimStart += leftIdx;
-                trimRef = trimRef.substring(leftIdx);
-                trimAlt = trimAlt.substring(leftIdx);
-            }
-        }
-
-        // trim right side
-        if (canRightTrim(trimRef, trimAlt)) {
-            int rightIdx = baseRetentionStrategy.findRightIndex(trimRef, trimAlt);
-            if (rightIdx > 0) {
-                trimRef = trimRef.substring(0, trimRef.length() - rightIdx);
-                trimAlt = trimAlt.substring(0, trimAlt.length() - rightIdx);
-            }
-        }
-
-        return new VariantPosition(trimStart, trimRef, trimAlt);
-    }
-
-    private static boolean canRightTrim(String ref, String alt) {
-        int refLength = ref.length();
-        int altLength = alt.length();
-        // alter 0 to 1 in order to change fully trimmed homomorphic sites from '' '' to 'A' 'A'
-        return refLength > 0 && altLength > 0 && ref.charAt(refLength - 1) == alt.charAt(altLength - 1);
-    }
-
-    private static boolean canLeftTrim(String ref, String alt) {
-        // alter 0 to 1 in order to change fully trimmed homomorphic sites from '' '' to 'A' 'A'
-        return ref.length() > 0 && alt.length() > 0 && ref.charAt(0) == alt.charAt(0);
+    @Override
+    public String toString() {
+        return (leftShifting ? "LeftShiftingTrimmer" : "RightShiftingTrimmer") + "{" +
+               "baseRetentionStrategy=" + baseRetentionStrategy +
+               '}';
     }
 
     public static BaseRetentionStrategy retainingCommonBase() {
@@ -319,97 +179,230 @@ public abstract class VariantTrimmer {
         return REMOVING;
     }
 
-    public interface BaseRetentionStrategy {
+    public enum BaseRetentionStrategy {
+        /**
+         * Trims all common prefix and suffix bases, but retains a single common base where an allele would otherwise be
+         * empty e.g. AA, AAT -> A, AT. Substitutions are fully trimmed e.g. CGAT, CGGT -> A, G. Combined with a
+         * left-shifting trimmer this gives the VCF representation, with the anchor base preceding the event.
+         */
+        RETAINING {
+            @Override
+            boolean cantTrim(String ref, String alt) {
+                return (ref.length() == 1 || alt.length() == 1) || VariantType.isSymbolic(alt);
+            }
 
-        boolean cantTrim(String ref, String alt);
+            @Override
+            VariantPosition trimLargeSymbolic(int start, String ref, String alt) {
+                return new VariantPosition(start, ref, alt);
+            }
 
-        int findleftIndex(String ref, String alt);
+            @Override
+            int findleftIndex(String ref, String alt) {
+                int leftIdx = commonPrefixLength(ref, alt);
+                // retain one base if either allele would otherwise be trimmed to empty
+                return leftIdx > 0 && (leftIdx == ref.length() || leftIdx == alt.length()) ? leftIdx - 1 : leftIdx;
+            }
 
-        int findRightIndex(String ref, String alt);
+            @Override
+            int findRightIndex(String ref, String alt) {
+                // always leave at least one base in each allele
+                return commonSuffixLength(ref, alt, Math.min(ref.length(), alt.length()) - 1);
+            }
 
-        VariantPosition trimLargeSymbolic(int start, String ref, String alt);
+            @Override
+            public String toString() {
+                return "RetainingCommonBase";
+            }
+        },
 
+        /**
+         * Trims all common prefix and suffix bases, so that pure insertions and deletions have an empty REF or ALT
+         * allele e.g. AA, AAT -> '', T.
+         * <p>
+         * Combined with a left-shifting trimmer this prepares variants for VOCA normalisation. It can also be used to trim
+         * the common sequence from fully normalised (VOCA) alleles to generate HGVS descriptions, or 3' changes, for a
+         * genomic g. or c. sequence. Use a right-shifting trimmer for sequences on the forward strand and a left-shifting
+         * trimmer for those on the reverse strand. The trim direction is always relative to the positive strand,
+         * regardless of the strand the variant is provided on.
+         */
+        REMOVING {
+            @Override
+            boolean cantTrim(String ref, String alt) {
+                return (ref.isEmpty() || alt.isEmpty()) || VariantType.isSymbolic(alt);
+            }
+
+            @Override
+            VariantPosition trimLargeSymbolic(int start, String ref, String alt) {
+                return new VariantPosition(ref.isEmpty() ? start : start + 1, "", alt);
+            }
+
+            @Override
+            int findleftIndex(String ref, String alt) {
+                int leftIdx = commonPrefixLength(ref, alt);
+                // keep identical alleles anchored at their final position (they are trimmed to '', '' by the suffix trim)
+                return leftIdx > 0 && leftIdx == ref.length() && leftIdx == alt.length() ? leftIdx - 1 : leftIdx;
+            }
+
+            @Override
+            int findRightIndex(String ref, String alt) {
+                return commonSuffixLength(ref, alt, Math.min(ref.length(), alt.length()));
+            }
+
+            @Override
+            public String toString() {
+                return "RemovingCommonBase";
+            }
+        };
+
+        abstract boolean cantTrim(String ref, String alt);
+
+        abstract int findleftIndex(String ref, String alt);
+
+        abstract int findRightIndex(String ref, String alt);
+
+        abstract VariantPosition trimLargeSymbolic(int start, String ref, String alt);
+
+        public boolean canTrim(String ref, String alt) {
+            Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
+            Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
+            // cheap character comparisons first, before the potentially O(n) symbolic allele checks in cantTrim
+            return (canRightTrim(ref, alt) || canLeftTrim(ref, alt)) && !cantTrim(ref, alt);
+        }
+
+        /**
+         * This method will "left-shift" any input variants. It should be used on any multi-alleleic sites from a VCF along
+         * with {@link VariantTrimmer#retainingCommonBase()}. Variants to be further processed by the VOCA should also use this method but
+         * choose {@link VariantTrimmer#removingCommonBase()} such that pure insertions or deletions will have an empty ref/alt base once
+         * fully trimmed.
+         * <p>
+         * <b>WARNING!! STRAND IS IMPORTANT! IT IS ASSUMED VARIANTS ARE PROVIDED ON THE POSITIVE STRAND.</b> The
+         * {@link VariantTrimmer#trim(Strand, int, String, String)} and {@link VariantTrimmer#trimVariant(GenomicVariant)}
+         * methods will safely handle strandedness.
+         *
+         * @return a left-shifted trimmed variant.
+         */
+        VariantPosition leftShift(int start, String ref, String alt) {
+            Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
+            Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
+
+            if (VariantType.isLargeSymbolic(alt)) {
+                return trimLargeSymbolic(start, ref, alt);
+            }
+
+            if (cantTrim(ref, alt)) {
+                return new VariantPosition(start, ref, alt);
+            }
+            // Can't do left alignment as have no reference seq and are assuming this has happened already.
+            // Therefore check the sequence is first right trimmed, then left trimmed as per the wiki link above.
+            return trimSuffixThenPrefix(start, ref, alt);
+        }
+
+        /**
+         * This method will "right-shift" any input variants. It should be used for variants to be reported in HGVS along
+         * with {@link VariantTrimmer#removingCommonBase()}.
+         * <p>
+         * <b>WARNING!! STRAND IS IMPORTANT! IT IS ASSUMED VARIANTS ARE PROVIDED ON THE POSITIVE STRAND.</b> The
+         * {@link VariantTrimmer#trim(Strand, int, String, String)} and {@link VariantTrimmer#trimVariant(GenomicVariant)}
+         * methods will safely handle strandedness.
+         *
+         * @return a right-shifted trimmed variant.
+         */
+        VariantPosition rightShift(int start, String ref, String alt) {
+            Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
+            Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
+
+            if (VariantType.isLargeSymbolic(alt)) {
+                return trimLargeSymbolic(start, ref, alt);
+            }
+
+            if (cantTrim(ref, alt)) {
+                return new VariantPosition(start, ref, alt);
+            }
+            return trimPrefixThenSuffix(start, ref, alt);
+        }
+
+        private VariantPosition trimSuffixThenPrefix(int start, String ref, String alt) {
+            String trimRef = ref;
+            String trimAlt = alt;
+            // canLeft/RightTrim guards not needed here as commonPrefixLength and commonSuffixLength already return 0 when
+            // the first or last characters differ or an allele is empty.
+            // trim right side (suffix)
+            int rightIdx = findRightIndex(trimRef, trimAlt);
+            if (rightIdx > 0) {
+                trimRef = trimRef.substring(0, trimRef.length() - rightIdx);
+                trimAlt = trimAlt.substring(0, trimAlt.length() - rightIdx);
+            }
+
+            // trim left side (prefix)
+            int trimStart = start;
+            int leftIdx = findleftIndex(trimRef, trimAlt);
+            if (leftIdx > 0) {
+                trimStart += leftIdx;
+                trimRef = trimRef.substring(leftIdx);
+                trimAlt = trimAlt.substring(leftIdx);
+            }
+            return new VariantPosition(trimStart, trimRef, trimAlt);
+        }
+
+        private VariantPosition trimPrefixThenSuffix(int start, String ref, String alt) {
+            String trimRef = ref;
+            String trimAlt = alt;
+            int trimStart = start;
+            // canLeft/RightTrim guards not needed here as commonPrefixLength and commonSuffixLength already return 0 when
+            // the first or last characters differ or an allele is empty.
+            // trim left side (prefix)
+            int leftIdx = findleftIndex(trimRef, trimAlt);
+            if (leftIdx > 0) {
+                trimStart += leftIdx;
+                trimRef = trimRef.substring(leftIdx);
+                trimAlt = trimAlt.substring(leftIdx);
+            }
+            // trim right side (suffix)
+            int rightIdx = findRightIndex(trimRef, trimAlt);
+            if (rightIdx > 0) {
+                trimRef = trimRef.substring(0, trimRef.length() - rightIdx);
+                trimAlt = trimAlt.substring(0, trimAlt.length() - rightIdx);
+            }
+            return new VariantPosition(trimStart, trimRef, trimAlt);
+        }
+
+        private boolean canRightTrim(String ref, String alt) {
+            int refLength = ref.length();
+            int altLength = alt.length();
+            // alter 0 to 1 in order to change fully trimmed homomorphic sites from '' '' to 'A' 'A'
+            return refLength > 0 && altLength > 0 && ref.charAt(refLength - 1) == alt.charAt(altLength - 1);
+        }
+
+        private boolean canLeftTrim(String ref, String alt) {
+            // alter 0 to 1 in order to change fully trimmed homomorphic sites from '' '' to 'A' 'A'
+            return !ref.isEmpty() && !alt.isEmpty() && ref.charAt(0) == alt.charAt(0);
+        }
+
+        /**
+         * @return the number of leading characters common to both alleles.
+         */
+        private static int commonPrefixLength(String ref, String alt) {
+            int limit = Math.min(ref.length(), alt.length());
+            int i = 0;
+            while (i < limit && ref.charAt(i) == alt.charAt(i)) {
+                i++;
+            }
+            return i;
+        }
+
+        /**
+         * @return the number of trailing characters common to both alleles, up to a maximum of limit.
+         */
+        private static int commonSuffixLength(String ref, String alt, int limit) {
+            int refLast = ref.length() - 1;
+            int altLast = alt.length() - 1;
+            int i = 0;
+            while (i < limit && ref.charAt(refLast - i) == alt.charAt(altLast - i)) {
+                i++;
+            }
+            return i;
+        }
     }
-
-    private static class RetainingCommonBase implements BaseRetentionStrategy {
-
-        private RetainingCommonBase() {
-        }
-
-        public boolean cantTrim(String ref, String alt) {
-            return (ref.length() == 1 || alt.length() == 1) || VariantType.isSymbolic(alt);
-        }
-
-        @Override
-        public VariantPosition trimLargeSymbolic(int start, String ref, String alt) {
-            return new VariantPosition(start, ref, alt);
-        }
-
-        @Override
-        public int findleftIndex(String ref, String alt) {
-            int leftIdx = 0;
-            // scan from left to right
-            while (leftIdx < ref.length() && leftIdx < alt.length() && ref.charAt(leftIdx) == alt.charAt(leftIdx)) {
-                leftIdx++;
-            }
-            return leftIdx > 0 && leftIdx == ref.length() || leftIdx == alt.length() ? leftIdx - 1 : leftIdx;
-        }
-
-        @Override
-        public int findRightIndex(String ref, String alt) {
-            int rightIdx = 1;
-            while (rightIdx < ref.length() && rightIdx < alt.length() && ref.charAt(ref.length() - rightIdx) == alt.charAt(alt.length() - rightIdx)) {
-                rightIdx++;
-            }
-            return rightIdx - 1;
-        }
-
-        @Override
-        public String toString() {
-            return "RetainingCommonBase";
-        }
-    }
-
-    private static class RemovingCommonBase implements BaseRetentionStrategy {
-
-        private RemovingCommonBase() {
-        }
-
-        @Override
-        public boolean cantTrim(String ref, String alt) {
-            return (ref.length() == 0 || alt.length() == 0) || VariantType.isSymbolic(alt);
-        }
-
-        @Override
-        public VariantPosition trimLargeSymbolic(int start, String ref, String alt) {
-            return new VariantPosition(start + 1, "", alt);
-        }
-
-        @Override
-        public int findleftIndex(String ref, String alt) {
-            int leftIdx = 0;
-            // scan from left to right
-            while (leftIdx < ref.length() && leftIdx < alt.length() && ref.charAt(leftIdx) == alt.charAt(leftIdx)) {
-                leftIdx++;
-            }
-            return leftIdx > 0 && leftIdx == ref.length() && leftIdx == alt.length() ? leftIdx - 1 : leftIdx;
-        }
-
-        @Override
-        public int findRightIndex(String ref, String alt) {
-            int rightIdx = 0;
-            while (rightIdx < ref.length() && rightIdx < alt.length() && ref.charAt(ref.length() - rightIdx - 1) == alt.charAt(alt.length() - rightIdx - 1)) {
-                rightIdx++;
-            }
-            return rightIdx;
-        }
-
-        @Override
-        public String toString() {
-            return "RemovingCommonBase";
-        }
-    }
-
 
     /**
      * Simple data class to hold start, ref and alt values for a genomic variant. Should become an inline type in the
@@ -419,10 +412,9 @@ public abstract class VariantTrimmer {
      */
     public record VariantPosition(int start, String ref, String alt) {
 
-        public VariantPosition(int start, String ref, String alt) {
-            this.start = start;
-            this.ref = Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
-            this.alt = Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
+        public VariantPosition {
+            Objects.requireNonNull(ref, REF_STRING_CANNOT_BE_NULL);
+            Objects.requireNonNull(alt, ALT_STRING_CANNOT_BE_NULL);
         }
 
         /**

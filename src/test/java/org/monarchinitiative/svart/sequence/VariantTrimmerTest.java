@@ -11,6 +11,7 @@ import org.monarchinitiative.svart.GenomicVariant;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.monarchinitiative.svart.sequence.VariantTrimmer.*;
 
 class VariantTrimmerTest {
@@ -89,9 +90,55 @@ class VariantTrimmerTest {
         return trimDirection == TrimDirection.LEFT ? VariantTrimmer.leftShiftingTrimmer(baseRetentionStrategy) : VariantTrimmer.rightShiftingTrimmer(baseRetentionStrategy);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            // repeat region, so the result depends on trim direction
+            "LEFT,  RETAIN",
+            "LEFT,  REMOVE",
+            "RIGHT, RETAIN",
+            "RIGHT, REMOVE",
+    })
+    void trimIsStrandSymmetric(TrimDirection trimDirection, BaseRetention baseRetention) {
+        VariantTrimmer instance = variantTrimmer(trimDirection, baseRetention);
+        TestContig contig = TestContig.of(1, 2000);
+        String ref = "TCAGCAGCAG";
+        String alt = "TCAGCAG";
+
+        VariantPosition plus = instance.trim(Strand.POSITIVE, 1001, ref, alt);
+        GenomicVariant pos = GenomicVariant.of(contig, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, plus.start(), plus.ref(), plus.alt());
+
+        // same variant on the negative strand: 2000 - 1010 + 1 = 991
+        VariantPosition minus = instance.trim(Strand.NEGATIVE, 991, NucleotideSeq.reverseComplement(ref), NucleotideSeq.reverseComplement(alt));
+        GenomicVariant neg = GenomicVariant.of(contig, "", Strand.NEGATIVE, CoordinateSystem.ONE_BASED, minus.start(), minus.ref(), minus.alt());
+
+        assertThat(neg.withStrand(Strand.POSITIVE), equalTo(pos));
+        assertThat(instance.trimVariant(pos.withStrand(Strand.NEGATIVE)).withStrand(Strand.POSITIVE), equalTo(pos));
+    }
+
+    @Test
+    void builtInTrimmersAreCachedAndDistinct() {
+        assertThat(leftShiftingTrimmer(retainingCommonBase()), sameInstance(leftShiftingTrimmer(retainingCommonBase())));
+        assertThat(leftShiftingTrimmer(retainingCommonBase()).equals(leftShiftingTrimmer(removingCommonBase())), equalTo(false));
+        assertThat(leftShiftingTrimmer(retainingCommonBase()).equals(rightShiftingTrimmer(retainingCommonBase())), equalTo(false));
+        assertThat(leftShiftingTrimmer(retainingCommonBase()).equals(rightShiftingTrimmer(removingCommonBase())), equalTo(false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "A, '', 0",
+            "'', A, 0",
+            "'', '', 0",
+            "AT, AT, 1",
+            "ATC, AT, 1",
+            "AT, AG, 1",
+    })
+    void retainingFindLeftIndexIsNeverNegative(String ref, String alt, int expected) {
+        assertThat(retainingCommonBase().findleftIndex(ref, alt), equalTo(expected));
+    }
+
     @Test
     void symbolicVariantsAreNotTrimmed() {
-        VariantPosition trimmed = leftShift(225_725_424, "C", "<INS>", retainingCommonBase());
+        VariantPosition trimmed = retainingCommonBase().leftShift(225_725_424, "C", "<INS>");
         assertThat(trimmed, equalTo(VariantPosition.of(225_725_424, "C", "<INS>")));
     }
 
@@ -225,9 +272,9 @@ class VariantTrimmerTest {
         BaseRetentionStrategy baseRetentionStrategy = baseRetention == BaseRetention.RETAIN ? retainingCommonBase() : removingCommonBase();
 
         if (trimDirection == TrimDirection.LEFT) {
-            assertThat(leftShift(start, ref, alt, baseRetentionStrategy), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
+            assertThat(baseRetentionStrategy.leftShift(start, ref, alt), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
         } else {
-            assertThat(rightShift(start, ref, alt, baseRetentionStrategy), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
+            assertThat(baseRetentionStrategy.rightShift(start, ref, alt), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
         }
     }
 
@@ -273,9 +320,9 @@ class VariantTrimmerTest {
         BaseRetentionStrategy baseRetentionStrategy = baseRetention == BaseRetention.RETAIN ? retainingCommonBase() : removingCommonBase();
 
         if (trimDirection == TrimDirection.LEFT) {
-            assertThat(leftShift(start, ref, alt, baseRetentionStrategy), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
+            assertThat(baseRetentionStrategy.leftShift(start, ref, alt), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
         } else {
-            assertThat(rightShift(start, ref, alt, baseRetentionStrategy), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
+            assertThat(baseRetentionStrategy.rightShift(start, ref, alt), equalTo(VariantPosition.of(expStart, expRef, expAlt)));
         }
     }
 
@@ -308,25 +355,25 @@ class VariantTrimmerTest {
 
         @Test
         void singleNucleotide() {
-            VariantPosition trimmed = rightShift(100, "C", "T", removingCommonBase());
+            VariantPosition trimmed = removingCommonBase().rightShift(100, "C", "T");
             assertThat(trimmed, equalTo(VariantPosition.of(100, "C", "T")));
         }
 
         @Test
         void deletion() {
-            VariantPosition trimmed = rightShift(100, "CGAT", "C", removingCommonBase());
+            VariantPosition trimmed = removingCommonBase().rightShift(100, "CGAT", "C");
             assertThat(trimmed, equalTo(VariantPosition.of(101, "GAT", "")));
         }
 
         @Test
         void substitution() {
-            VariantPosition trimmed = rightShift(100, "CCGA", "CGAT", removingCommonBase());
+            VariantPosition trimmed = removingCommonBase().rightShift(100, "CCGA", "CGAT");
             assertThat(trimmed, equalTo(VariantPosition.of(101, "CGA", "GAT")));
         }
 
         @Test
         void insertion() {
-            VariantPosition trimmed = rightShift(100, "C", "CGAT", removingCommonBase());
+            VariantPosition trimmed = removingCommonBase().rightShift(100, "C", "CGAT");
             assertThat(trimmed, equalTo(VariantPosition.of(101, "", "GAT")));
         }
 
@@ -387,7 +434,7 @@ class VariantTrimmerTest {
         }
         )
         void trimRightRemoveBase(int start, String ref, String alt, int expectedStart, String expectedRef, String expectedAlt) {
-            VariantPosition trimmed = rightShift(start, ref, alt, removingCommonBase());
+            VariantPosition trimmed = removingCommonBase().rightShift(start, ref, alt);
             assertThat(trimmed, equalTo(VariantPosition.of(expectedStart, expectedRef, expectedAlt)));
         }
     }
