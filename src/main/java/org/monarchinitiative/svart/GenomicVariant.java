@@ -103,7 +103,17 @@ public interface GenomicVariant extends GenomicRegion {
 
     @Override
     default GenomicVariant toOppositeStrand() {
-        return this.isBreakend() ? this : withStrand(strand().opposite());
+        return withStrand(strand().opposite());
+    }
+
+    @Override
+    default GenomicVariant toPositiveStrand() {
+        return withStrand(Strand.POSITIVE);
+    }
+
+    @Override
+    default GenomicVariant toNegativeStrand() {
+        return withStrand(Strand.NEGATIVE);
     }
 
     default VariantType variantType() {

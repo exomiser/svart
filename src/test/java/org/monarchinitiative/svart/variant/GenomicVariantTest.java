@@ -194,6 +194,17 @@ class GenomicVariantTest {
     }
 
     @Test
+    void strandFlipping() {
+        GenomicVariant instance = GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "A");
+        GenomicVariant negative = instance.toNegativeStrand();
+        GenomicVariant positive = negative.toPositiveStrand();
+        assertThat(negative.strand(), equalTo(Strand.NEGATIVE));
+        assertThat(positive.strand(), equalTo(Strand.POSITIVE));
+        assertThat(negative.toOppositeStrand(), equalTo(positive));
+        assertThat(positive, equalTo(instance));
+    }
+
+    @Test
     void buildIllegalSymbolicInsertion() {
         assertThrows(IllegalArgumentException.class, () -> GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "<INS>").build());
     }
