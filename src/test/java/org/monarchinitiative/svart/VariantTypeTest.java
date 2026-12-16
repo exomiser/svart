@@ -1,9 +1,8 @@
-package org.monarchinitiative.svart.variant;
+package org.monarchinitiative.svart;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.monarchinitiative.svart.VariantType;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -118,8 +117,10 @@ class VariantTypeTest {
             "INS_ME, INS",
             "INS_ME_ALU, INS",
             "CNV_GAIN, CNV",
-            "CNV_TR, CNV",
-            "BND, BND"
+            "CNV_TR, REPEAT",
+            "STR, REPEAT",
+            "BND, BND",
+            "SYMBOLIC, UNKNOWN"
     })
     void testGetBaseTypeFromSubType(VariantType subType, VariantType baseType) {
         assertThat(subType.baseType(), equalTo(baseType));

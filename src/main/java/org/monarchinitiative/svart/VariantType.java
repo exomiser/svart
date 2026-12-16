@@ -40,7 +40,7 @@ public enum VariantType {
      */
     DELINS,
 
-    SYMBOLIC,
+    SYMBOLIC(UNKNOWN),
     // VCF standard reserved values for structural variants
     /**
      * SO:0000159 - The point at which one or more contiguous nucleotides were excised.
@@ -74,11 +74,17 @@ public enum VariantType {
 
     INV,
     CNV,
+
+    REPEAT,
     // VCF 4.4 addition for tandem repeat expansions
     // (https://samtools.github.io/hts-specs/VCFv4.4.pdf#subsection.5.7)
-    CNV_TR(CNV),
-    BND,
+    CNV_TR(REPEAT),
+    //STR - Short Tandem Repeat from ExpansionHunter
+    STR(REPEAT),
 
+    BND,
+    //TRA - Translocation from Sniffles
+    TRA(BND),
     // Non-canonical types used by other progs,
 
     // Canvas CNV types see: https://github.com/Illumina/canvas/wiki#output
@@ -87,12 +93,7 @@ public enum VariantType {
     CNV_GAIN(CNV),
     CNV_LOSS(CNV),
     CNV_LOH(CNV),
-    CNV_COMPLEX(CNV),
-
-    //STR - Short Tandem Repeat from ExpansionHunter
-    STR,
-    //TRA - Translocation from Sniffles
-    TRA;
+    CNV_COMPLEX(CNV);
 
     private final VariantType baseType;
     private final VariantType subType;
