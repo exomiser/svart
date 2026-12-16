@@ -57,9 +57,7 @@ public sealed interface Coordinates extends Convertible<Coordinates> permits Pre
         return end();
     }
 
-    default boolean isPrecise() {
-        return startConfidenceInterval().isPrecise() && endConfidenceInterval().isPrecise();
-    }
+    boolean isPrecise();
 
     Coordinates asPrecise();
 

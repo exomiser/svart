@@ -17,6 +17,10 @@ public record ConfidenceInterval(int lowerBound, int upperBound) implements Comp
     private static final ConfidenceInterval PRECISE = new ConfidenceInterval(0, 0);
 
     public ConfidenceInterval {
+        validateBounds(lowerBound, upperBound);
+    }
+
+    public static void validateBounds(int lowerBound, int upperBound) {
         if (lowerBound > 0 || upperBound < 0) {
             throw new IllegalArgumentException("'" + lowerBound + ", " + upperBound + "' ConfidenceInterval must have negative lowerBound and positive upperBound");
         }

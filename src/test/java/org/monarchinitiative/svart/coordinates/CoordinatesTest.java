@@ -49,7 +49,7 @@ class CoordinatesTest {
     }
 
     @Nested
-    class Imprecise {
+    class ImpreciseCoordinatesTest {
 
         private final Coordinates instance = Coordinates.zeroBased(0, ConfidenceInterval.of(0, 2), 10, ConfidenceInterval.precise());
 
@@ -57,6 +57,8 @@ class CoordinatesTest {
         void impreciseConstructorWithEmptyCiReturnsPrecise() {
             Coordinates actuallyPrecise = Coordinates.zeroBased(0, ConfidenceInterval.of(0, 0), 10, ConfidenceInterval.precise());
             assertThat(actuallyPrecise, equalTo(Coordinates.zeroBased(0,  10)));
+            assertThat(actuallyPrecise.isPrecise(), equalTo(true));
+            assertThat(actuallyPrecise, instanceOf(PreciseCoordinates.class));
         }
 
         @Test
@@ -79,6 +81,34 @@ class CoordinatesTest {
         void extend() {
             assertThat(instance.extend(0, 0), equalTo(instance));
             assertThat(instance.extend(-5, 10), equalTo(Coordinates.zeroBased(5, ConfidenceInterval.of(0, 2), 20, ConfidenceInterval.precise())));
+        }
+    }
+
+    @Nested
+    class PreciseCoordinatesTest {
+
+        private final Coordinates instance = Coordinates.zeroBased(0, 10);
+
+        @Test
+        void impreciseToPrecise() {
+            assertThat(instance.isPrecise(), is(true));
+            Coordinates asPrecise = instance.asPrecise();
+            assertThat(asPrecise, sameInstance(instance));
+        }
+
+        @Test
+        void withCoordinateSystem() {
+            assertThat(instance.coordinateSystem(), equalTo(CoordinateSystem.ZERO_BASED));
+            assertThat(instance.withCoordinateSystem(CoordinateSystem.ZERO_BASED).coordinateSystem(), equalTo(CoordinateSystem.ZERO_BASED));
+            assertThat(instance.withCoordinateSystem(CoordinateSystem.ONE_BASED).coordinateSystem(), equalTo(CoordinateSystem.ONE_BASED));
+        }
+
+        @Test
+        void extend() {
+            assertThat(instance.extend(0, 0), sameInstance(instance));
+            assertThat(instance.extend(-5, 0), equalTo(Coordinates.zeroBased(5,  10)));
+            assertThat(instance.extend(0, 10), equalTo(Coordinates.zeroBased(0,  20)));
+            assertThat(instance.extend(-5, 10), equalTo(Coordinates.zeroBased(5,  20)));
         }
     }
     
@@ -450,9 +480,10 @@ class CoordinatesTest {
         Coordinates first = Coordinates.of(CoordinateSystem.zeroBased(), 0, 5);
         Coordinates second = Coordinates.of(CoordinateSystem.oneBased(), 2, 5);
         Coordinates third = Coordinates.of(CoordinateSystem.zeroBased(), 2, 4);
+        Coordinates fourth = Coordinates.of(CoordinateSystem.zeroBased(), 2, ConfidenceInterval.of(0, 2), 4, ConfidenceInterval.of(-2, 2));
 
-        List<Coordinates> sorted = Stream.of(second, first, third).sorted(Coordinates.naturalOrder()).toList();
-        assertThat(sorted, equalTo(List.of(first, second, third)));
+        List<Coordinates> sorted = Stream.of(second, fourth, first, third).sorted(Coordinates.naturalOrder()).toList();
+        assertThat(sorted, equalTo(List.of(first, second, third, fourth)));
     }
 
     @Test

@@ -17,7 +17,7 @@ public record PreciseCoordinates(CoordinateSystem coordinateSystem, int start, i
         Coordinates.validateCoordinates(coordinateSystem, start, end);
     }
 
-    public static PreciseCoordinates of(CoordinateSystem coordinateSystem, int start, int end) {
+    public static Coordinates of(CoordinateSystem coordinateSystem, int start, int end) {
         return new PreciseCoordinates(coordinateSystem, start, end);
     }
 
@@ -31,6 +31,11 @@ public record PreciseCoordinates(CoordinateSystem coordinateSystem, int start, i
             return this;
         }
         return new PreciseCoordinates(coordinateSystem, startWithCoordinateSystem(coordinateSystem), endWithCoordinateSystem(coordinateSystem));
+    }
+
+    @Override
+    public boolean isPrecise() {
+        return true;
     }
 
     @Override

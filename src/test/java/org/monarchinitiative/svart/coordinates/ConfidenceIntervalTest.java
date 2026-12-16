@@ -17,6 +17,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class ConfidenceIntervalTest {
 
     @Test
+    void validateBounds() {
+        assertThrows(IllegalArgumentException.class, () -> ConfidenceInterval.validateBounds(10, 0));
+        assertThrows(IllegalArgumentException.class, () -> ConfidenceInterval.validateBounds(0, -10));
+        assertDoesNotThrow(() -> ConfidenceInterval.validateBounds(0, 0));
+    }
+
+    @Test
     void checkIllegalLowerBoundInput() {
         assertThrows(IllegalArgumentException.class, () -> ConfidenceInterval.of(10, 0));
     }
