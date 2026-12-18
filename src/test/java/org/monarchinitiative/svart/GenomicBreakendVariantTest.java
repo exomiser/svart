@@ -1,11 +1,6 @@
-package org.monarchinitiative.svart.variant;
+package org.monarchinitiative.svart;
 
 import org.junit.jupiter.api.Test;
-import org.monarchinitiative.svart.*;
-import org.monarchinitiative.svart.Contig;
-import org.monarchinitiative.svart.CoordinateSystem;
-import org.monarchinitiative.svart.Coordinates;
-import org.monarchinitiative.svart.Strand;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -18,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  * @author Daniel Danis <daniel.danis@jax.org>
  */
-class DefaultGenomicBreakendVariantTest {
+class GenomicBreakendVariantTest {
 
     private static final Contig chr2 = TestContigs.chr2;
     private static final Contig chr13 = TestContigs.chr13;
@@ -58,7 +53,7 @@ class DefaultGenomicBreakendVariantTest {
     void throwsExceptionWithMixedCoordinatesSystems() {
         GenomicBreakend left = GenomicBreakend.of(chr13, "left", Strand.POSITIVE, Coordinates.of(CoordinateSystem.ONE_BASED, 123_457, 123_456));
         GenomicBreakend right = GenomicBreakend.of(chr2, "right", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 321_681, 321_681);
-        Exception exception = assertThrows(IllegalStateException.class, () -> DefaultGenomicBreakendVariant.of("", left, right, "", ""));
+        Exception exception = assertThrows(IllegalStateException.class, () -> GenomicBreakendVariant.of("", left, right, "", ""));
         assertThat(exception.getMessage(), equalTo("Breakend variant left and right breakends must have same coordinate system!"));
     }
 
@@ -66,7 +61,7 @@ class DefaultGenomicBreakendVariantTest {
     void throwsExceptionWithLeftUnplacedBreakend() {
         GenomicBreakend left = GenomicBreakend.unresolved(CoordinateSystem.ZERO_BASED);
         GenomicBreakend right = GenomicBreakend.of(chr2, "right", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 321_681, 321_681);
-        Exception exception = assertThrows(IllegalArgumentException.class, () -> DefaultGenomicBreakendVariant.of("", left, right, "", ""));
+        Exception exception = assertThrows(IllegalArgumentException.class, () -> GenomicBreakendVariant.of("", left, right, "", ""));
         assertThat(exception.getMessage(), equalTo("Left breakend cannot be unresolved."));
     }
 
@@ -75,15 +70,9 @@ class DefaultGenomicBreakendVariantTest {
         GenomicBreakend bnd_U = GenomicBreakend.of(chr13, "bnd_U", Strand.POSITIVE, CoordinateSystem.oneBased(), 123_457, 123_456);
         GenomicBreakend bnd_V = GenomicBreakend.of(chr2, "bnd_V", Strand.POSITIVE, CoordinateSystem.oneBased(), 321_682, 321_681);
 
-        GenomicBreakendVariant oneBasedPositive = DefaultGenomicBreakendVariant.builder()
-                .breakendVariant("tra2", bnd_U, bnd_V, "C", "")
-                .build().toOppositeStrand();
+        GenomicBreakendVariant oneBasedPositive = new GenomicBreakendVariant("tra2", bnd_U, bnd_V, "C", "").toOppositeStrand();
 
-        GenomicBreakendVariant zeroBasedNegative = DefaultGenomicBreakendVariant.builder()
-                .breakendVariant(oneBasedPositive)
-                .asOneBased()
-                .asZeroBased()
-                .build();
+        GenomicVariant zeroBasedNegative = oneBasedPositive.toZeroBased();
         assertThat(oneBasedPositive, equalTo(zeroBasedNegative.toOneBased().toPositiveStrand()));
     }
 }

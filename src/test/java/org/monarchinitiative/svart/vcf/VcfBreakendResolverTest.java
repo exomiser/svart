@@ -1,7 +1,6 @@
 package org.monarchinitiative.svart.vcf;
 
 import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.monarchinitiative.svart.*;
@@ -36,6 +35,20 @@ class VcfBreakendResolverTest {
             "C,  G[2:7[,      Invalid breakend alt `G[2:7[`. No matching ref allele `C` at beginning or end of alt sequence",
             "C,  [2:7[G,      Invalid breakend alt `[2:7[G`. No matching ref allele `C` at beginning or end of alt sequence",
             "C,  C[2:7],      Invalid bracket orientation in `C[2:7]`",
+            // single breakends
+            "C,  G.,          Invalid breakend alt `G.`. No matching ref allele `C` at beginning or end of alt sequence",
+            "C,  .G,          Invalid breakend alt `.G`. No matching ref allele `C` at beginning or end of alt sequence",
+            "C,  GACT.,       Invalid breakend alt `GACT.`. No matching ref allele `C` at beginning or end of alt sequence",
+            "C,  .ACTG,       Invalid breakend alt `.ACTG`. No matching ref allele `C` at beginning or end of alt sequence",
+            "C,  C..,         Invalid breakend alt record C..",
+            "C,  ..C,         Invalid breakend alt record ..C",
+            "C,  .C.,         Invalid breakend alt record .C.",
+            "C,  CA.T.,       Invalid breakend alt record CA.T.",
+            "C,  C?.,         Invalid breakend alt record C?.",
+            "C,  ..,          Invalid breakend alt record ..",
+            // a '.' in place of the ref base of a mated breakend is only valid at a telomere (invalidInput uses position 3)
+            "C,  .[2:7[,      Invalid breakend alt `.[2:7[`. A '.' can only replace the ref base at the telomeric positions 0 or 6 of contig 1 but position was 3",
+            "C,  ]2:7].,      Invalid breakend alt `]2:7].`. A '.' can only replace the ref base at the telomeric positions 0 or 6 of contig 1 but position was 3",
     })
     void invalidInput(String ref, String alt, String message) {
         VcfBreakendResolver instance = new VcfBreakendResolver(assembly);
@@ -206,6 +219,11 @@ class VcfBreakendResolverTest {
             assertThat(breakendVariant.left().id(), equalTo(id));
             assertThat(breakendVariant.mateId(), equalTo(mateId));
             assertThat(breakendVariant.eventId(), equalTo(eventId));
+            assertThat(breakendVariant.right().isUnresolved(), equalTo(false));
+            assertThat(breakendVariant.alt(), equalTo(""));
+            // bnd_X is at the virtual telomeric position 0, bnd_Y is before the first base of chr1 and bnd_V, bnd_U are their mates
+            assertThat(breakendVariant.left().isTelomeric(), equalTo(id.equals("bnd_X") || id.equals("bnd_Y")));
+            assertThat(breakendVariant.right().isTelomeric(), equalTo(id.equals("bnd_V") || id.equals("bnd_U")));
         }
 
 
@@ -296,9 +314,9 @@ class VcfBreakendResolverTest {
         @CsvSource({
                 // chrom, pos, id, ref, alt, mateId, eventId, expectedContig, expectedStrand, expectedPos
                 "2, 321681, bndW, G, G]2:421681], bndU, INV0, '2', POSITIVE, 321681", // 2 s t]p] reverse comp piece extending left of p is joined after t t|<-p
-                "2, 321682, bndV, T, [2:421682[T, bndX, INV0, '2', NEGATIVE, 242877691", // 4 s [p[t reverse comp piece extending right of p is joined before t p->|t
+                "2, 321682, bndV, T, [2:421682[T, bndX, INV0, '2', NEGATIVE, 242877692", // 4 s [p[t reverse comp piece extending right of p is joined before t p->|t
                 "2, 421681, bndU, A, A]2:321681], bndW, INV0, '2', POSITIVE, 421681", // 2 s t]p] reverse comp piece extending left of p is joined after t t|<-p
-                "2, 421682, bndX, C, [2:321682[C, bndV, INV0, '2', NEGATIVE, 242777691"  // 4 s [p[t reverse comp piece extending right of p is joined before t p->|t
+                "2, 421682, bndX, C, [2:321682[C, bndV, INV0, '2', NEGATIVE, 242777692"  // 4 s [p[t reverse comp piece extending right of p is joined before t p->|t
         })
         void testBreakendInversion(String chrom, int pos, String id, String ref, String alt, String mateId, String eventId,
                                    String expectedContig, Strand expectedStrand, int expectedPos) {
@@ -346,10 +364,10 @@ class VcfBreakendResolverTest {
         @CsvSource({
                 "bndA, bndB, chr1, 3, C, CAGTNNNNNCA[chr2:6[,    chr1, POSITIVE, 3, 3, C, AGTNNNNNCA",
                 "bndA, bndB, chr1, 3, C, CAGTNNNNNCA]chr2:6],    chr1, POSITIVE, 3, 3, C, AGTNNNNNCA",
-                "bndA, bndB, chr1, 3, C, ]chr2:6]AGTNNNNNCAC,    chr1, NEGATIVE, 2, 2, G, TGNNNNNACT",
-                "bndA, bndB, chr1, 3, C, [chr2:6[AGTNNNNNCAC,    chr1, NEGATIVE, 2, 2, G, TGNNNNNACT",
-                "bndA, '', chr1, 3, C, C.,                       chr1, POSITIVE, 3, 3, C, .",
-                "bndA, '', chr1, 3, C, .C,                       chr1, NEGATIVE, 2, 2, G, .",
+                "bndA, bndB, chr1, 3, C, ]chr2:6]AGTNNNNNCAC,    chr1, NEGATIVE, 3, 3, G, TGNNNNNACT",
+                "bndA, bndB, chr1, 3, C, [chr2:6[AGTNNNNNCAC,    chr1, NEGATIVE, 3, 3, G, TGNNNNNACT",
+                "bndA, '', chr1, 3, C, C.,                       chr1, POSITIVE, 3, 3, C, ''",
+                "bndA, '', chr1, 3, C, .C,                       chr1, NEGATIVE, 3, 3, G, ''",
         })
         void parseAlleles(String id, String mateId, String leftChr, int leftPos, String ref, String alt,
                           String leftContig, Strand leftStrand, int leftStart, int leftEnd,
@@ -380,10 +398,10 @@ class VcfBreakendResolverTest {
                 // id, mateId, leftChr, leftPos, ref, alt,  expected left coordinates
                 "bndA, bndB, chr1, 3, C, C[chr2:6[,       chr1, POSITIVE, 4, 3",
                 "bndA, bndB, chr1, 3, C, C]chr2:6],       chr1, POSITIVE, 4, 3",
-                "bndA, bndB, chr1, 3, C, ]chr2:6]C,       chr1, NEGATIVE, 3, 2",
-                "bndA, bndB, chr1, 3, C, [chr2:6[C,       chr1, NEGATIVE, 3, 2",
+                "bndA, bndB, chr1, 3, C, ]chr2:6]C,       chr1, NEGATIVE, 4, 3",
+                "bndA, bndB, chr1, 3, C, [chr2:6[C,       chr1, NEGATIVE, 4, 3",
                 "bndA, bndB, chr1, 3, C, C.,              chr1, POSITIVE, 4, 3",
-                "bndA, bndB, chr1, 3, C, .C,              chr1, NEGATIVE, 3, 2",
+                "bndA, bndB, chr1, 3, C, .C,              chr1, NEGATIVE, 4, 3",
         })
         void leftBreakend(String id, String mateId, String leftChr, int leftPos, String ref, String alt, String leftContig, Strand leftStrand, int leftStart, int leftEnd) {
 
@@ -422,8 +440,8 @@ class VcfBreakendResolverTest {
         @CsvSource({
                 // id, mateId, leftChr, leftPos, ref, alt,  expected right coordinates
                 "bndA, bndB, chr1, 3, C, C[chr2:8[,       chr2, POSITIVE, 8, 7",
-                "bndA, bndB, chr1, 3, C, C]chr2:8],       chr2, NEGATIVE, 4, 3",
-                "bndA, bndB, chr1, 3, C, ]chr2:8]C,       chr2, NEGATIVE, 4, 3",
+                "bndA, bndB, chr1, 3, C, C]chr2:8],       chr2, NEGATIVE, 3, 2",
+                "bndA, bndB, chr1, 3, C, ]chr2:8]C,       chr2, NEGATIVE, 3, 2",
                 "bndA, bndB, chr1, 3, C, [chr2:8[C,       chr2, POSITIVE, 8, 7",
                 "bndA, '', chr1, 3, C, C.,                chr0, POSITIVE, 1, 0",
                 "bndA, '', chr1, 3, C, .C,                chr0, POSITIVE, 1, 0",
@@ -459,38 +477,6 @@ class VcfBreakendResolverTest {
             assertThat(right.start(), equalTo(rightStart));
             assertThat(right.end(), equalTo(rightEnd));
             assertThat(right.strand(), equalTo(rightStrand));
-        }
-
-        @Test
-        void resolveVariant() {
-            VcfBreakendResolver instance = new VcfBreakendResolver(assembly);
-            //"event1, bndA, bndB, chr1, 3, C, C[chr2:8[,       chr2, POSITIVE, 8, 7",
-            Contig chr1 = assembly.contigByName("chr1");
-            Contig chr2 = assembly.contigByName("chr2");
-            GenomicVariant genomicVariant = GenomicVariant.of(chr1, "bndA", Strand.POSITIVE, Coordinates.oneBased(3, 3), "C", "C[chr2:8[", 0, "bndB", "event1");
-            GenomicBreakendVariant resolvedFromVariant = instance.resolveBreakend(genomicVariant);
-            GenomicBreakendVariant expected = instance.resolve("event1", "bndA", "bndB", chr1, 3, ConfidenceInterval.precise(), ConfidenceInterval.precise(), "C", "C[chr2:8[");
-            assertThat(resolvedFromVariant, equalTo(expected));
-            assertThat(resolvedFromVariant.left(), equalTo(GenomicBreakend.of(chr1, "bndA", Strand.POSITIVE, Coordinates.oneBased(4, 3))));
-            assertThat(resolvedFromVariant.right(), equalTo(GenomicBreakend.of(chr2, "bndB", Strand.POSITIVE, Coordinates.oneBased(8, 7))));
-        }
-
-        @Test
-        void resolveVariantWithoutConfidenceIntervals() {
-            VcfBreakendResolver instance = new VcfBreakendResolver(assembly);
-            //"event1, bndA, bndB, chr1, 3, C, C[chr2:8[,       chr2, POSITIVE, 8, 7",
-            GenomicVariant genomicVariant = GenomicVariant.of(assembly.contigByName("chr1"), "bndA", Strand.POSITIVE, Coordinates.oneBased(3, 3), "C", "C[chr2:8[", 0, "bndB", "event1");
-            GenomicBreakendVariant resolvedFromVariant = instance.resolveBreakend(genomicVariant);
-            GenomicVariant expected = instance.resolve("event1", "bndA", "bndB", assembly.contigByName("chr1"), 3, "C", "C[chr2:8[");
-            assertThat(resolvedFromVariant, equalTo(expected));
-        }
-
-        @Test
-        void resolveVariantOnlyAcceptsBreakends() {
-            VcfBreakendResolver instance = new VcfBreakendResolver(assembly);
-            GenomicVariant snp = GenomicVariant.of(assembly.contigByName("chr1"), "rs123456", Strand.POSITIVE, Coordinates.oneBased(3, 3), "C", "A", 0, "", "");
-            Exception exception = assertThrows(IllegalArgumentException.class, () -> instance.resolveBreakend(snp));
-            assertThat(exception.getMessage(), equalTo("Unable to resolve non-breakend variant!"));
         }
 
     }

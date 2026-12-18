@@ -28,34 +28,34 @@ class DefaultGenomicVariantTest {
         @Test
         void throwsIllegalArgumentWithIncorrectLength() {
             Coordinates coordinates = Coordinates.of(CoordinateSystem.ONE_BASED, 1, 100);
-            assertThrows(IllegalArgumentException.class, () -> DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, coordinates, "A", "T"));
+            assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, coordinates, "A", "T"));
         }
 
         @Test
         void throwsIllegalArgumentWithSymbolicAllele() {
-            assertThrows(IllegalArgumentException.class, () -> DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "<INS>"));
+            assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "<INS>"));
         }
 
         @Test
         void throwsIllegalArgumentWithBreakendAllele() {
-            assertThrows(IllegalArgumentException.class, () -> DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "A[1:2]"));
+            assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "A[1:2]"));
         }
 
         @Test
         void shouldNotBeSymbolic() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
+            GenomicVariant instance = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
             assertThat(instance.isSymbolic(), equalTo(false));
         }
 
         @Test
         void shouldNotBeBreakend() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
+            GenomicVariant instance = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
             assertThat(instance.isBreakend(), equalTo(false));
         }
 
         @Test
         void snvOneBased() {
-            GenomicVariant snv = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
+            GenomicVariant snv = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
 
             assertThat(snv.start(), equalTo(snv.end()));
             assertThat(snv.variantType(), equalTo(VariantType.SNV));
@@ -98,7 +98,7 @@ class DefaultGenomicVariantTest {
             // a coordinate system itself as these values are identical in both systems. So really it's the _interval_ which has
             // the coordinate system, not the positions.
             // In this case if both positions are zero-based everything fails.
-            GenomicVariant snv = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T");
+            GenomicVariant snv = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T");
 
             assertThat(snv.start(), equalTo(0));
             assertThat(snv.end(), equalTo(1));
@@ -107,7 +107,7 @@ class DefaultGenomicVariantTest {
             assertThat(snv.changeLength(), equalTo(0));
             assertThat(snv.isZeroBased(), equalTo(true));
 
-            GenomicVariant snvStaticCons = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T");
+            GenomicVariant snvStaticCons = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T");
             assertThat(snvStaticCons.start(), equalTo(0));
             assertThat(snvStaticCons.end(), equalTo(1));
             assertThat(snvStaticCons.variantType(), equalTo(VariantType.SNV));
@@ -121,7 +121,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void delins() {
-            GenomicVariant delins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AT", "TGC");
+            GenomicVariant delins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AT", "TGC");
 
             assertThat(delins.start(), equalTo(1));
             assertThat(delins.start(), equalTo(1));
@@ -132,7 +132,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void mnvZeroBased() {
-            GenomicVariant mnv = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "AT", "TG");
+            GenomicVariant mnv = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "AT", "TG");
 
             assertThat(mnv.start(), equalTo(0));
             assertThat(mnv.start(), equalTo(0));
@@ -143,7 +143,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void del() {
-            GenomicVariant del = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AG", "A");
+            GenomicVariant del = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AG", "A");
 
             assertThat(del.start(), equalTo(1));
             assertThat(del.end(), equalTo(2));
@@ -154,7 +154,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void delZeroBased() {
-            GenomicVariant del = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "AG", "A");
+            GenomicVariant del = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "AG", "A");
 
             assertThat(del.start(), equalTo(0));
             assertThat(del.end(), equalTo(2));
@@ -165,7 +165,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void delZeroBasedTrimmedToEmpty() {
-            GenomicVariant del = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 1, "G", "");
+            GenomicVariant del = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 1, "G", "");
 
             assertThat(del.start(), equalTo(1));
             assertThat(del.end(), equalTo(2));
@@ -176,7 +176,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void delOneBasedTrimmedToEmpty() {
-            GenomicVariant del = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 2, "G", "");
+            GenomicVariant del = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 2, "G", "");
 
             assertThat(del.start(), equalTo(2));
             assertThat(del.end(), equalTo(2));
@@ -187,7 +187,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void ins() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "AG");
+            GenomicVariant ins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "AG");
 
             assertThat(ins.start(), equalTo(1));
             assertThat(ins.end(), equalTo(1));
@@ -198,7 +198,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void insZeroBasedTrimmedToEmpty() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 1, "", "G");
+            GenomicVariant ins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 1, "", "G");
 
             assertThat(ins.start(), equalTo(1));
             assertThat(ins.end(), equalTo(1));
@@ -209,7 +209,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void insOneBasedTrimmedToEmpty() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 2, "", "G");
+            GenomicVariant ins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 2, "", "G");
 
             assertThat(ins.start(), equalTo(2));
             assertThat(ins.end(), equalTo(1));
@@ -220,7 +220,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void insZeroBased() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "AG");
+            GenomicVariant ins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "AG");
 
             assertThat(ins.start(), equalTo(0));
             assertThat(ins.end(), equalTo(1));
@@ -231,13 +231,13 @@ class DefaultGenomicVariantTest {
 
         @Test
         void insWithSameStrand() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "AG");
+            GenomicVariant ins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "AG");
             assertSame(ins, ins.withStrand(Strand.POSITIVE));
         }
 
         @Test
         void insWithNegativeStrand() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "AG");
+            GenomicVariant ins = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "AG");
             GenomicVariant negativeIns = ins.withStrand(Strand.NEGATIVE);
 
             assertThat(negativeIns.contig(), equalTo(chr1));
@@ -253,7 +253,7 @@ class DefaultGenomicVariantTest {
         @Test
         void delWithNegativeStrand() {
             Contig chr5 = TestContig.of(5, 5);
-            GenomicVariant del = DefaultGenomicVariant.of(chr5, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AG", "A");
+            GenomicVariant del = GenomicVariant .of(chr5, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AG", "A");
             GenomicVariant negativeDel = del.withStrand(Strand.NEGATIVE);
 
             assertThat(negativeDel.contig(), equalTo(chr5));
@@ -270,7 +270,7 @@ class DefaultGenomicVariantTest {
         @Test
         void delZeroBasedWithNegativeStrand() {
             Contig chr5 = TestContig.of(5, 5);
-            GenomicVariant del = DefaultGenomicVariant.of(chr5, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "AG", "A");
+            GenomicVariant del = GenomicVariant .of(chr5, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "AG", "A");
             GenomicVariant negativeDel = del.withStrand(Strand.NEGATIVE);
 
             assertThat(negativeDel.contig(), equalTo(chr5));
@@ -286,7 +286,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void delLenSvLen() {
-            GenomicVariant del = DefaultGenomicVariant.of(TestContigs.chr1, "rs2376870", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 2827694, "CGTGGATGCGGGGAC", "C");
+            GenomicVariant del = GenomicVariant .of(TestContigs.chr1, "rs2376870", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 2827694, "CGTGGATGCGGGGAC", "C");
             //.    PASS   SVTYPE=DEL;LEN=15;HOMLEN=1;HOMSEQ=G;SVLEN=-14
             assertThat(del.variantType(), equalTo(VariantType.DEL));
             assertThat(del.length(), equalTo(15));
@@ -295,7 +295,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void snvToOppositeStrand() {
-            GenomicVariant snv = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
+            GenomicVariant snv = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
             assertThat(snv.strand(), equalTo(Strand.POSITIVE));
             GenomicVariant oppositeSnv = snv.toOppositeStrand();
             assertThat(oppositeSnv.contig(), equalTo(chr1));
@@ -311,25 +311,25 @@ class DefaultGenomicVariantTest {
 
         @Test
         void DefaultVariantContainsSnv() {
-            GenomicVariant largeIns = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "T", "<INS>", 100);
-            assertTrue(largeIns.contains(DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T")));
-            assertTrue(largeIns.contains(DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T")));
-            assertFalse(largeIns.contains(DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 200, "C", "A")));
-            assertTrue(largeIns.contains(DefaultGenomicBreakend.of(chr1, "bnd_A", Strand.POSITIVE, CoordinateSystem.zeroBased(), 0, 0)));
+            GenomicVariant largeIns = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "T", "<INS>", 100);
+            assertTrue(largeIns.contains(GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T")));
+            assertTrue(largeIns.contains(GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T")));
+            assertFalse(largeIns.contains(GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 200, "C", "A")));
+            assertTrue(largeIns.contains(GenomicBreakend.of(chr1, "bnd_A", Strand.POSITIVE, CoordinateSystem.zeroBased(), 0, 0)));
         }
 
         @Test
         void DefaultVariantOverlapsOther() {
-            GenomicVariant largeIns = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "T", "<INS>", 100);
-            GenomicVariant otherIns = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 99, 299, "C", "<INS>", 200);
-            assertTrue(largeIns.overlapsWith(otherIns));
-            assertTrue(otherIns.overlapsWith(largeIns));
+            GenomicVariant largeIns = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "T", "<INS>", 100);
+            GenomicVariant otherIns = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 99, 299, "C", "<INS>", 200);
+            assertTrue(largeIns.overlaps(otherIns));
+            assertTrue(otherIns.overlaps(largeIns));
         }
 
         @Test
         void throwsIllegalArgumentWithNonSymbolicAllele() {
             // this ought to be legal, but maybe only when called on the interface using Variant.of(...) which defers to the correct implementation
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "T", 0);
+            GenomicVariant instance = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "T", 0);
             assertThat(instance.contig(), equalTo(chr1));
             assertThat(instance.start(), equalTo(1));
             assertThat(instance.end(), equalTo(1));
@@ -343,49 +343,36 @@ class DefaultGenomicVariantTest {
         @Test
         void missingAllele() {
             Contig chr1 = TestContig.of(1, 5);
-            GenomicVariant variant = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "T", "*");
+            GenomicVariant variant = GenomicVariant .of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "T", "*");
             GenomicVariant onNegative = variant.withStrand(Strand.NEGATIVE);
-            assertThat(onNegative, equalTo(DefaultGenomicVariant.of(chr1, "", Strand.NEGATIVE, CoordinateSystem.ONE_BASED, 5, "A", "*")));
+            assertThat(onNegative, equalTo(GenomicVariant .of(chr1, "", Strand.NEGATIVE, CoordinateSystem.ONE_BASED, 5, "A", "*")));
         }
 
-        @Test
-        void builderTests() {
-            DefaultGenomicVariant oneBasedPositive = DefaultGenomicVariant.builder()
-                    .variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "AT", "TGC")
-                    .build();
-
-            DefaultGenomicVariant zeroBasedNegative = DefaultGenomicVariant.builder()
-                    .variant(oneBasedPositive)
-                    .asZeroBased()
-                    .onNegativeStrand()
-                    .build();
-            assertThat(oneBasedPositive, equalTo(zeroBasedNegative.toOneBased().toPositiveStrand()));
-        }
     }
 
     @Nested
     class SymbolicGenomicVariantTests {
         @Test
         void shouldBeSymbolic() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
+            GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
             assertThat(instance.isSymbolic(), equalTo(true));
         }
 
         @Test
         void shouldNotBeBreakend() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
+            GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
             assertThat(instance.isBreakend(), equalTo(false));
         }
 
         @Test
         void shouldBeBreakend() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 100);
+            GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 100);
             assertThat(instance.isBreakend(), equalTo(true));
         }
 
         @Test
         void symbolicDel() {
-            GenomicVariant del = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99);
+            GenomicVariant del = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99);
 
             assertThat(del.contig(), equalTo(chr1));
             assertThat(del.start(), equalTo(1));
@@ -407,7 +394,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void symbolicDelZeroBased() {
-            GenomicVariant del = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, 100, "A", "<DEL>", -99);
+            GenomicVariant del = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, 100, "A", "<DEL>", -99);
 
             assertThat(del.contig(), equalTo(chr1));
             assertThat(del.start(), equalTo(0));
@@ -430,14 +417,14 @@ class DefaultGenomicVariantTest {
         @Test
         void symbolicDelLenSvLen() {
             //1       321682 .         T                <DEL>        6    PASS   SVTYPE=DEL;LEN=206;SVLEN=-205;CIPOS=-56,20;CIEND=-10,62
-            GenomicVariant del = DefaultGenomicVariant.of(TestContigs.chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 321682, 321682 + 205, "T", "<DEL>", -205);
+            GenomicVariant del = GenomicVariant.of(TestContigs.chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 321682, 321682 + 205, "T", "<DEL>", -205);
             assertThat(del.length(), equalTo(206));
             assertThat(del.changeLength(), equalTo(-205));
         }
 
         @Test
         void symbolicIns() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
+            GenomicVariant ins = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
 
             assertThat(ins.contig(), equalTo(chr1));
             assertThat(ins.start(), equalTo(1));
@@ -451,13 +438,13 @@ class DefaultGenomicVariantTest {
 
         @Test
         void symbolicInsWithSameStrand() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
+            GenomicVariant ins = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
             assertSame(ins, ins.withStrand(Strand.POSITIVE));
         }
 
         @Test
         void symbolicInsWithNegativeStrand() {
-            GenomicVariant ins = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
+            GenomicVariant ins = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
             GenomicVariant negativeIns = ins.withStrand(Strand.NEGATIVE);
 
             assertThat(negativeIns.contig(), equalTo(chr1));
@@ -473,7 +460,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void symbolicDelWithNegativeStrand() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99);
+            GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99);
             GenomicVariant negative = instance.withStrand(Strand.NEGATIVE);
 
             assertThat(negative.contig(), equalTo(chr1));
@@ -489,7 +476,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void symbolicDelZeroBasedWithNegativeStrand() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, 100, "A", "<DEL>", -99);
+            GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, 100, "A", "<DEL>", -99);
             GenomicVariant negative = instance.withStrand(Strand.NEGATIVE);
 
             assertThat(negative.contig(), equalTo(chr1));
@@ -506,7 +493,7 @@ class DefaultGenomicVariantTest {
         @Test
         void compareWithGenomicRegion() {
             GenomicRegion region = GenomicRegion.of(chr1, Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, 10);
-            GenomicVariant variant = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 1, "A", "TAA");
+            GenomicVariant variant = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 1, "A", "TAA");
             assertThat(variant.isSymbolic(), is(false));
             assertThat(GenomicRegion.compare(region, variant), equalTo(-1));
             assertThat(region.contains(variant), equalTo(true));
@@ -514,7 +501,7 @@ class DefaultGenomicVariantTest {
 
         @Test
         void canCreateSymbolicBnd() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0);
+            GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0);
             assertThat(instance.contig(), equalTo(chr1));
             assertThat(instance.strand(), equalTo(Strand.POSITIVE));
             assertThat(instance.start(), equalTo(1));
@@ -527,36 +514,24 @@ class DefaultGenomicVariantTest {
         }
 
         @Test
-        void canCreateSymbolicBreakendAllele() {
-            GenomicVariant instance = DefaultGenomicVariant.of(chr1, "bnd_u", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "G]2:123456]", 0, "bnd_v", "event_1");
-            assertThat(instance.contig(), equalTo(chr1));
-            assertThat(instance.strand(), equalTo(Strand.POSITIVE));
-            assertThat(instance.start(), equalTo(1));
-            assertThat(instance.end(), equalTo(1));
-            assertThat(instance.ref(), equalTo("A"));
-            assertThat(instance.alt(), equalTo("G]2:123456]"));
-            assertThat(instance.variantType(), equalTo(VariantType.BND));
-            assertThat(instance.length(), equalTo(1));
-            assertThat(instance.changeLength(), equalTo(0));
-            assertThat(instance.mateId(), equalTo("bnd_v"));
-            assertThat(instance.eventId(), equalTo("event_1"));
+        void tryingToCreateSymbolicBreakendAlleleDoesNotWork() {
+            assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "bnd_u", Strand.POSITIVE, Coordinates.oneBased(1, 1), "A", "G]2:123456]", 0));
         }
 
         @Test
         void isSymbolic() {
-            assertThat(DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA").isSymbolic(), is(false));
-            assertThat(DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99).isSymbolic(), is(true));
-            assertThat(DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0).isSymbolic(), is(true));
-            assertThat(DefaultGenomicVariant.of(chr1, "bnd_u", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "G]2:123456]", 0).isSymbolic(), is(true));
+            assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA").isSymbolic(), is(false));
+            assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99).isSymbolic(), is(true));
+            assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0).isSymbolic(), is(true));
         }
 
         @Test
         void comparableTest() {
-            GenomicVariant first = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0);
-            GenomicVariant second = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
-            GenomicVariant third = DefaultGenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99);
+            GenomicVariant first = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0);
+            GenomicVariant second = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
+            GenomicVariant third = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99);
             Contig chr2 = TestContig.of(2, 2000);
-            GenomicVariant fourth = DefaultGenomicVariant.of(chr2, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
+            GenomicVariant fourth = GenomicVariant.of(chr2, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T");
 
             List<GenomicVariant> sorted = Stream.of(second, first, fourth, third).sorted().toList();
             assertThat(sorted, equalTo(List.of(first, second, third, fourth)));

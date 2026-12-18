@@ -6,8 +6,6 @@ import org.monarchinitiative.svart.assembly.GenomicAssembly;
 import org.monarchinitiative.svart.sequence.*;
 import org.monarchinitiative.svart.sequence.VariantTrimmer;
 import org.monarchinitiative.svart.sequence.VariantTrimmer.VariantPosition;
-import org.monarchinitiative.svart.vcf.VcfBreakendFormatter;
-import org.monarchinitiative.svart.vcf.VcfBreakendResolver;
 import org.monarchinitiative.svart.vcf.VcfConverter;
 
 import java.nio.file.Path;
@@ -19,35 +17,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class UseCaseTests {
 
     @Test
-    void buildSimpleSnp() {
-        GenomicVariant snpFromBuilder = GenomicVariant.builder()
-                .variant(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(10, 10), "A", "T")
-                .build();
-        GenomicVariant snpFromStaticFactoryMethod = GenomicVariant.of(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(10, 10), "A", "T");
-        assertEquals(snpFromBuilder, snpFromStaticFactoryMethod);
+    void buildSimpleSnv() {
+        GenomicVariant snv = GenomicVariant.of(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(10, 10), "A", "T");
+        assertThat(snv.start(), equalTo(10));
+        assertThat(snv.ref(), equalTo("A"));
+        assertThat(snv.alt(), equalTo("T"));
+        assertThat(snv.length(), equalTo(1));
+        assertThat(snv.changeLength(), equalTo(0));
     }
 
     @Test
     void buildSymbolicVariant() {
-        GenomicVariant symbolicDel = GenomicVariant.builder()
-                .variant(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(10, 100), "N", "<DEL>", -90)
-                .build();
-        GenomicVariant symbolicDelFromStaticFactoryMethod = GenomicVariant.of(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(10, 100), "N", "<DEL>", -90);
+        GenomicVariant symbolicDel = GenomicVariant.of(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(10, 100), "N", "<DEL>", -90);
         assertThat(symbolicDel.isSymbolic(), equalTo(true));
-        assertEquals(symbolicDel, symbolicDelFromStaticFactoryMethod);
     }
 
     @Test
     void buildSymbolicBreakendVariant() {
-        GenomicVariant breakend = GenomicVariant.builder()
-                .variant(TestContig.of(1, 1000), Strand.POSITIVE, Coordinates.oneBased(101, 100), "N", "C[2:321682[", 0)
-                .id("bnd_U")
-                .mateId("bnd_v")
-                .build();
+        GenomicVariant breakend = GenomicVariant.of(TestContig.of(1, 1000), "bnd_U", Strand.POSITIVE, Coordinates.oneBased(101, 100), "N", "<BND>", 0);
         assertThat(breakend.isSymbolic(), equalTo(true));
         assertThat(breakend.isBreakend(), equalTo(true));
 
-        GenomicVariant breakendFromStaticFactoryMethod = GenomicVariant.of(TestContig.of(1, 1000), "bnd_U", Strand.POSITIVE, Coordinates.oneBased(101, 100), "N", "C[2:321682[", 0, "bnd_v","");
+        GenomicVariant breakendFromStaticFactoryMethod = GenomicVariant.of(TestContig.of(1, 1000), "bnd_U", Strand.POSITIVE, Coordinates.oneBased(101, 100), "N", "<BND>", 0);
         assertEquals(breakend, breakendFromStaticFactoryMethod);
     }
 
@@ -68,7 +59,7 @@ class UseCaseTests {
 
         // but all the GenomicInterval-like behaviour is implemented by default.
         assertThat(exonOne.distanceTo(exonTwo), equalTo(99));
-        assertThat(exonOne.overlapsWith(exonTwo), is(false));
+        assertThat(exonOne.overlaps(exonTwo), is(false));
         assertThat(exonOne.startOnStrandWithCoordinateSystem(Strand.NEGATIVE, CoordinateSystem.ZERO_BASED), equalTo(800));
         assertThat(exonOne.startWithCoordinateSystem(CoordinateSystem.ZERO_BASED), equalTo(exonOne.start() - 1));
 
@@ -191,12 +182,12 @@ class UseCaseTests {
         GenomicVariant twelve = GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(12, 12), "G", "G");
 
         // do they overlap?
-        assertThat(ten.overlapsWith(ten), equalTo(true));
-        assertThat(ten.overlapsWith(eleven), equalTo(false));
-        assertThat(ten.overlapsWith(elevenZeroBased), equalTo(false));
+        assertThat(ten.overlaps(ten), equalTo(true));
+        assertThat(ten.overlaps(eleven), equalTo(false));
+        assertThat(ten.overlaps(elevenZeroBased), equalTo(false));
         // doesn't matter if the regions are zero or one-based
-        assertThat(eleven.overlapsWith(eleven), equalTo(true));
-        assertThat(eleven.overlapsWith(elevenZeroBased), equalTo(true));
+        assertThat(eleven.overlaps(eleven), equalTo(true));
+        assertThat(eleven.overlaps(elevenZeroBased), equalTo(true));
 
         // Measure the base interval distance between regions/variants
         //  10 | 11 | 12
@@ -217,12 +208,12 @@ class UseCaseTests {
 
         // DONOR
         GenomicRegion donor = GenomicRegion.of(exon.contig(), exon.strand(), exon.coordinateSystem(), exon.end() - 3, exon.end() + 6);
-        assertThat(donor.overlapsWith(exon), equalTo(true));
+        assertThat(donor.overlaps(exon), equalTo(true));
         assertThat(donor.length(), equalTo(9));
 
         // ACCEPTOR
         GenomicRegion acceptor = GenomicRegion.of(exon.contig(), exon.strand(), exon.coordinateSystem(), exon.start() - 8 , exon.start() + 3);
-        assertThat(acceptor.overlapsWith(exon), equalTo(true));
+        assertThat(acceptor.overlaps(exon), equalTo(true));
         assertThat(acceptor.length(), equalTo(11));
     }
 
@@ -232,7 +223,7 @@ class UseCaseTests {
         GenomicRegion exon = GenomicRegion.of(contig, Strand.POSITIVE, CoordinateSystem.oneBased(), 50, 70);
 
         GenomicVariant insertion = GenomicVariant.of(contig, "", Strand.POSITIVE, CoordinateSystem.oneBased(), 60, "A", "AC");
-        assertThat(insertion.overlapsWith(exon), equalTo(true));
+        assertThat(insertion.overlaps(exon), equalTo(true));
     }
 
     @Test
@@ -249,18 +240,28 @@ class UseCaseTests {
     void checkGeneContainsVariant() {
         // Load the Human GRCh37.13 assembly from a NCBI assembly report
         GenomicAssembly b37 = GenomicAssembly.readAssembly(Path.of("src/test/resources/GCF_000001405.25_GRCh37.p13_assembly_report.txt"));
-        // FGFR2 gene is located on chromosome 10 (CM000672.1): 123,237,848-123_357_972 reverse strand. (1-based, positive strand coordinates)
+        // FGFR2 gene is located on chromosome 10 (CM000672.1): 123,237,848-123,357,972 reverse strand. (1-based, positive strand coordinates)
         Contig chr10b37 = b37.contigByName("10");
-        GenomicRegion fgfr2Gene = GenomicRegion.of(chr10b37, Strand.POSITIVE, CoordinateSystem.oneBased(), 123_237_848, 123_357_972);
-        // 10	123256215	.	T	G  - a pathogenic missense variant (GRCh37 VCF coordinates - 1-based, positive strand)
-        GenomicVariant snv = GenomicVariant.of(chr10b37, "", Strand.POSITIVE, CoordinateSystem.oneBased(), 123_256_215, "T", "G");
+        // Create the negative strand coordinates for FGFR2 gene, from the positive stranded values using the invert method
+        Coordinates negativeStrandFgfr2Coordinates = Coordinates.oneBased(123237848, 123357972).invert(chr10b37);
+        // Coordinates{coordinateSystem=ONE_BASED, start=12176776, end=12296900}
+        // Here we're modelling the gene using a GenomicInterval which cannot switch strands
+        GenomicInterval fgfr2Gene = GenomicInterval.of(chr10b37, Strand.NEGATIVE, negativeStrandFgfr2Coordinates);
+        // 10	123256215	.	T	G  - a pathogenic missense variant (GRCh37 VCF coordinates i.e. 1-based, positive strand)
+        GenomicVariant snv = GenomicVariant.of(chr10b37, Strand.POSITIVE, CoordinateSystem.oneBased(), 123256215, "T", "G");
+        //       123237848         123357972
+        //       |     123256215   |
+        // ------|-----X-----------|----> + strand chr10
+        //       |------FGFR2------|
+        // <-----|-----X-----------|----- - strand chr10
+        //       |     12278533    |
+        //       12296900          12176776
         // Because svart knows about coordinate systems and strands it is possible to...
-        // keep the gene on the positive strand:
-        // GenomicRegion{contig=10, strand=+, coordinateSystem=ONE_BASED, startPosition=123237848, endPosition=123357972}
+        // keep the variant on the positive strand:
         assertThat(fgfr2Gene.contains(snv), equalTo(true));
         // or use it on the negative strand:
-        // GenomicRegion{contig=10, strand=-, coordinateSystem=ONE_BASED, startPosition=12176776, endPosition=12296900}
-        assertThat(fgfr2Gene.toNegativeStrand().contains(snv), equalTo(true));
+        // CompactSequenceVariant{contig=10, id='', strand=-, coordinateSystem=ONE_BASED, start=12278533, end=12278533, ref='A', alt='C', variantType=SNV, length=1, changeLength=0}
+        assertThat(fgfr2Gene.contains(snv.toNegativeStrand()), equalTo(true));
     }
 
     @Test
@@ -343,7 +344,7 @@ class UseCaseTests {
     }
 
     @Test
-    void breakendsAreAlmostLikeNonBreakends() {
+    void breakendsAreNotLikeNonBreakends() {
         GenomicAssembly b37 = GenomicAssemblies.GRCh37p13();
         VcfConverter vcfConverter = new VcfConverter(b37, VariantTrimmer.leftShiftingTrimmer(VariantTrimmer.retainingCommonBase()));
         // VCF file, parsed with the HTSJDK to get a VariantContext instance...
@@ -352,54 +353,35 @@ class UseCaseTests {
         GenomicVariant snv = vcfConverter.convert(vcfConverter.parseContig("chr1"), "rs123456", 12345, "CCC", "TCC");
         // chr1	12345	.	C	<INS>	6	PASS	SVTYPE=INS;END=12345;SVLEN=200
         GenomicVariant ins = vcfConverter.convertSymbolic(vcfConverter.parseContig("chr1"), "", 12345, 12345, "C", "<INS>", 200);
+        // Breakends need special handling and cannot be converted using the convertSymbolic static method
+        assertThrows(IllegalArgumentException.class, () -> vcfConverter.convertSymbolic(vcfConverter.parseContig("1"), "bnd_U", 12345, 12345, "C", "C[2:321682[", 0));
         // 1	12345	bnd_U	C	C[2:321682[	6	PASS	SVTYPE=BND;MATEID=bnd_V;EVENT=tra2
-        // Breakends can be treated as a symbolic variant
-        GenomicVariant bnd = vcfConverter.convertSymbolic(vcfConverter.parseContig("1"), "bnd_U", 12345, 12345, "C", "C[2:321682[", 0, "bnd_V", "tra2");
-        assertInstanceOf(GenomicVariant.class, bnd);
-        // or they can be converted to a specialised breakend variant
-        GenomicBreakendVariant bndb = vcfConverter.convertBreakend(vcfConverter.parseContig("1"), "bnd_U", 12345, "C", "C[2:321682[", "bnd_V", "tra2");
-        assertInstanceOf(GenomicBreakendVariant.class, bndb);
+        // Breakends are a specialised breakend variant type, their strand is determined by the obtuse VCF square bracket notation. This one is on the positive strand.
+        GenomicVariant bnd = vcfConverter.convertBreakend(vcfConverter.parseContig("1"), "bnd_U", 12345, "C", "C[2:321682[", "bnd_V", "tra2");
+        assertInstanceOf(GenomicBreakendVariant.class, bnd);
 
+        assertThat(snv.isSymbolic(), is(false));
         assertThat(snv.ref(), equalTo(ins.ref()));
         assertThat(snv.ref(), equalTo(bnd.ref()));
-        assertThat(snv.overlapsWith(ins), equalTo(true));
-        assertThat(snv.overlapsWith(bnd), equalTo(true));
-        assertThat(snv.isSymbolic(), equalTo(false));
+        assertThat(snv.overlaps(ins), is(true));
+        // the breakend is a zero-length region on the positive strand between bases 12345 and 12346
+        assertThat(snv.overlaps(bnd), is(false));
+        assertThat(snv.distanceTo(bnd), equalTo(0));
 
-        assertThat(ins.isSymbolic(), equalTo(true));
+        assertThat(ins.isSymbolic(), is(true));
         assertThat(ins.ref(), equalTo("C"));
         assertThat(ins.alt(), equalTo("<INS>"));
+        assertThat(ins.overlaps(bnd), is(false));
+        assertThat(ins.distanceTo(bnd), equalTo(0));
 
-        assertThat(bnd.isSymbolic(), equalTo(true));
-        assertThat(bnd.isBreakend(), equalTo(true));
+        assertThat(bnd.isSymbolic(), is(true));
+        assertThat(bnd.isBreakend(), is(true));
         assertThat(bnd.ref(), equalTo("C"));
-        assertThat(bnd.alt(), equalTo("C[2:321682["));
-
-        assertThat(bndb.isSymbolic(), equalTo(true));
-        assertThat(bndb.isBreakend(), equalTo(true));
-        assertThat(bndb.ref(), equalTo("C"));
-        assertThat(bndb.alt(), equalTo(""));
-
+        assertThat(bnd.alt(), equalTo(""));
+        assertThat(bnd.overlaps(bnd), is(true));
+        assertThat(bnd.distanceTo(bnd), equalTo(0));
         // breakends cannot be flipped from one strand to the other
-        assertSame(bndb, bndb.toOppositeStrand());
         assertSame(bnd, bnd.toOppositeStrand());
-        // the GenomicVariant can be converted to a BreakendGenomicVariant if required
-        if (bnd.isBreakend()) {
-            VcfBreakendResolver vcfBreakendResolver = new VcfBreakendResolver(b37);
-            GenomicBreakendVariant breakendVariant = vcfBreakendResolver.resolveBreakend(bnd);
-            assertThat(breakendVariant, equalTo(bndb));
-            assertThat(bnd.contig(), equalTo(breakendVariant.contig()));
-            assertThat(bnd.length(), equalTo(breakendVariant.length()));
-            assertThat(bnd.ref(), equalTo(breakendVariant.ref()));
-            // C[2:321682[
-            String breakendAltValue = VcfBreakendFormatter.makeAltVcfField(breakendVariant);
-            assertThat(bnd.alt(), equalTo(breakendAltValue));
-            assertThat(bnd.mateId(), equalTo(breakendVariant.mateId()));
-            assertThat(bnd.eventId(), equalTo(breakendVariant.eventId()));
-            // or back to a symbolic genomic variant again
-            GenomicVariant symbolicBreakend = breakendVariant.toSymbolicGenomicVariant();
-            assertThat(bnd, equalTo(symbolicBreakend));
-        }
     }
 
     @Test

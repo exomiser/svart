@@ -52,24 +52,24 @@ public class VariantBenchmarks {
             .filter(genomeVariant -> genomeVariant.getGenomeInterval().length() <= CompactSequenceVariant.MAX_BASES)
             .toList();
 
-    private static final List<DelegateGenotypesVariant> delegateCompactVariants = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
+    private static final List<DelegateGenotypesGenomicVariant> delegateCompactVariants = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
             .readVariants(Path.of("src/test/resources/pfeiffer.vcf"))
             .filter(CompactSequenceVariant.class::isInstance)
-            .map(variant -> new DelegateGenotypesVariant(variant, Genotype.HET))
+            .map(variant -> new DelegateGenotypesGenomicVariant(variant, Genotype.HET))
             .toList();
 
-    private static final List<DelegateGenotypesVariant> delegateDefaultVariants = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
+    private static final List<DelegateGenotypesGenomicVariant> delegateDefaultVariants = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
             .readVariants(Path.of("src/test/resources/pfeiffer.vcf"))
             .filter(CompactSequenceVariant.class::isInstance)
             .map(compactVariant -> DefaultSequenceVariant.of(compactVariant.contig(), compactVariant.id(), compactVariant.strand(), compactVariant.coordinateSystem(), compactVariant.start(), compactVariant.ref(), compactVariant.alt()))
-            .map(variant -> new DelegateGenotypesVariant(variant, Genotype.HET))
+            .map(variant -> new DelegateGenotypesGenomicVariant(variant, Genotype.HET))
             .toList();
 
-    private static final List<InheritanceBasedDelegateGenomicVariant> inheritanceCompactVariants = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
-            .readVariants(Path.of("src/test/resources/pfeiffer.vcf"))
-            .filter(CompactSequenceVariant.class::isInstance)
-            .map(variant -> new InheritanceBasedDelegateGenomicVariant(variant, Genotype.HET))
-            .toList();
+//    private static final List<InheritanceBasedDelegateGenomicVariant> inheritanceCompactVariants = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
+//            .readVariants(Path.of("src/test/resources/pfeiffer.vcf"))
+//            .filter(CompactSequenceVariant.class::isInstance)
+//            .map(variant -> new InheritanceBasedDelegateGenomicVariant(variant, Genotype.HET))
+//            .toList();
 
     private static final List<VariantContext> variantContexts = new VcfVariantReader(GenomicAssemblies.GRCh37p13())
             .readVariants(Path.of("src/test/resources/pfeiffer.vcf"))
@@ -495,70 +495,70 @@ public class VariantBenchmarks {
 // Delegate
     @Benchmark
     public void delegateCompactStart(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.start());
         }
     }
 
     @Benchmark
     public void delegateCompactEnd(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.end());
         }
     }
 
     @Benchmark
     public void delegateCompactLength(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.length());
         }
     }
 
     @Benchmark
     public void delegateCompactRef(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.ref());
         }
     }
 
     @Benchmark
     public void delegateCompactAlt(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.alt());
         }
     }
 
     @Benchmark
     public void delegateCompactOppositeStrand(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.toOppositeStrand());
         }
     }
 
     @Benchmark
     public void delegateCompactStartZeroBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.startZeroBased());
         }
     }
 
     @Benchmark
     public void delegateCompactStartOneBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.startOneBased());
         }
     }
 
     @Benchmark
     public void delegateCompactToZeroBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.toZeroBased());
         }
     }
 
     @Benchmark
     public void delegateCompactToOneBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateCompactVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateCompactVariants) {
             blackhole.consume(variant.toOneBased());
         }
     }
@@ -566,299 +566,179 @@ public class VariantBenchmarks {
     // DelegateDefault
     @Benchmark
     public void delegateDefaultStart(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.start());
         }
     }
 
     @Benchmark
     public void delegateDefaultEnd(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.end());
         }
     }
 
     @Benchmark
     public void delegateDefaultLength(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.length());
         }
     }
 
     @Benchmark
     public void delegateDefaultRef(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.ref());
         }
     }
 
     @Benchmark
     public void delegateDefaultAlt(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.alt());
         }
     }
 
     @Benchmark
     public void delegateDefaultOppositeStrand(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.toOppositeStrand());
         }
     }
 
     @Benchmark
     public void delegateDefaultStartZeroBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.startZeroBased());
         }
     }
 
     @Benchmark
     public void delegateDefaultStartOneBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.startOneBased());
         }
     }
 
     @Benchmark
     public void delegateDefaultToZeroBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.toZeroBased());
         }
     }
 
     @Benchmark
     public void delegateDefaultToOneBased(Blackhole blackhole) {
-        for (GenomicVariant variant : delegateDefaultVariants) {
+        for (GenomicVariantWrapper<?> variant : delegateDefaultVariants) {
             blackhole.consume(variant.toOneBased());
         }
     }
 
     // InheritanceDelegate
-    @Benchmark
-    public void inheritanceCompactStart(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.start());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactEnd(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.end());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactLength(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.length());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactRef(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.ref());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactAlt(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.alt());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactOppositeStrand(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.toOppositeStrand());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactStartZeroBased(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.startZeroBased());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactStartOneBased(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.startOneBased());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactToZeroBased(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.toZeroBased());
-        }
-    }
-
-    @Benchmark
-    public void inheritanceCompactToOneBased(Blackhole blackhole) {
-        for (GenomicVariant variant : inheritanceCompactVariants) {
-            blackhole.consume(variant.toOneBased());
-        }
-    }
-
-    static class InheritanceBasedDelegateGenomicVariant extends AbstractGenomicVariant<InheritanceBasedDelegateGenomicVariant> {
-
-        private final Genotype genotype;
-
-        protected InheritanceBasedDelegateGenomicVariant(GenomicVariant genomicVariant, Genotype genotype) {
-            super(genomicVariant);
-            this.genotype = genotype;
-        }
-
-        /**
-         * @param genomicVariant 
-         * @return
-         */
-        @Override
-        protected InheritanceBasedDelegateGenomicVariant newVariantInstance(GenomicVariant genomicVariant) {
-            return new InheritanceBasedDelegateGenomicVariant(genomicVariant, genotype);
-        }
-    }
-    
-    /**
-     *
-     */
-    interface DelegateGenomicVariant extends GenomicVariant {
-
-        GenomicVariant genomicVariant();
-
-        /**
-         * @return
-         */
-        @Override
-        default Contig contig() {
-            return genomicVariant().contig();
-        }
-
-        /**
-         * @return
-         */
-        @Override
-        default String id() {
-            return genomicVariant().id();
-        }
-
-        /**
-         * @return
-         */
-        @Override
-        default String ref() {
-            return genomicVariant().ref();
-        }
-
-        /**
-         * @return
-         */
-        @Override
-        default String alt() {
-            return genomicVariant().alt();
-        }
-
-        /**
-         * @return 
-         */
-        @Override
-        default int end() {
-            return genomicVariant().end();
-        }
-
-        /**
-         * @return 
-         */
-        @Override
-        default int start() {
-            return genomicVariant().start();
-        }
-
-
-        /**
-         * @return 
-         */
-        @Override
-        default int length() {
-            return genomicVariant().length();
-        }
-
-        /**
-         * @return 
-         */
-        @Override
-        default boolean isZeroBased() {
-            return genomicVariant().isZeroBased();
-        }
-
-        /**
-         * @return 
-         */
-        @Override
-        default boolean isOneBased() {
-            return genomicVariant().isOneBased();
-        }
-
-        /**
-         * @return 
-         */
-        @Override
-        default int startZeroBased() {
-            return genomicVariant().startZeroBased();
-        }
-
-        /**
-         * @return 
-         */
-        @Override
-        default int startOneBased() {
-            return genomicVariant().startOneBased();
-        }
-
-        /**
-         * @return
-         */
-        @Override
-        default int changeLength() {
-            return genomicVariant().changeLength();
-        }
-
-
-        /**
-         * @return
-         */
-        @Override
-        default Coordinates coordinates() {
-            return genomicVariant().coordinates();
-        }
-
-        /**
-         * @return
-         */
-        @Override
-        default Strand strand() {
-            return genomicVariant().strand();
-        }
-    }
+//    @Benchmark
+//    public void inheritanceCompactStart(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.start());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactEnd(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.end());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactLength(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.length());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactRef(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.ref());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactAlt(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.alt());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactOppositeStrand(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.toOppositeStrand());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactStartZeroBased(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.startZeroBased());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactStartOneBased(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.startOneBased());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactToZeroBased(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.toZeroBased());
+//        }
+//    }
+//
+//    @Benchmark
+//    public void inheritanceCompactToOneBased(Blackhole blackhole) {
+//        for (VariantWrapper<?> variant : inheritanceCompactVariants) {
+//            blackhole.consume(variant.toOneBased());
+//        }
+//    }
+//
+//    record InheritanceBasedDelegateGenomicVariant(GenomicVariant genomicVariant, Genotype genotype) implements VariantWrapper<InheritanceBasedDelegateGenomicVariant> {
+//
+//        /**
+//         * @param genomicVariant
+//         * @return
+//         */
+//        @Override
+//        public InheritanceBasedDelegateGenomicVariant withGenomicVariant(GenomicVariant genomicVariant) {
+//            return new InheritanceBasedDelegateGenomicVariant(genomicVariant, genotype);
+//        }
+//    }
 
     enum Genotype {
         HET, HOM
     }
 
-    record DelegateGenotypesVariant(GenomicVariant genomicVariant,
-                                    Genotype genotype) implements DelegateGenomicVariant {
+    record DelegateGenotypesGenomicVariant(GenomicVariant genomicVariant,
+                                           Genotype genotype) implements GenomicVariantWrapper<DelegateGenotypesGenomicVariant> {
+
+        /**
+         * @param genomicVariant
+         * @return
+         */
+        @Override
+        public DelegateGenotypesGenomicVariant withGenomicVariant(GenomicVariant genomicVariant) {
+            return new DelegateGenotypesGenomicVariant(genomicVariant, genotype);
+        }
 
         @Override
-        public DelegateGenotypesVariant withStrand(Strand other) {
+        public DelegateGenotypesGenomicVariant withStrand(Strand other) {
             if (strand() == other) {
                 return this;
             }
-            return new DelegateGenotypesVariant(genomicVariant.withStrand(other), genotype);
+            return new DelegateGenotypesGenomicVariant(genomicVariant.withStrand(other), genotype);
         }
 
         /**
@@ -866,11 +746,11 @@ public class VariantBenchmarks {
          * @return
          */
         @Override
-        public DelegateGenotypesVariant withCoordinateSystem(CoordinateSystem coordinateSystem) {
+        public DelegateGenotypesGenomicVariant withCoordinateSystem(CoordinateSystem coordinateSystem) {
             if (coordinateSystem() == coordinateSystem) {
                 return this;
             }
-            return new DelegateGenotypesVariant(genomicVariant.withCoordinateSystem(coordinateSystem), genotype);
+            return new DelegateGenotypesGenomicVariant(genomicVariant.withCoordinateSystem(coordinateSystem), genotype);
         }
     }
 

@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /**
  * Default implementation of a sequence variant. Sequence variants are defined as precise nucleotide sequence changes as
- * opposed to symbolic ({@link DefaultSymbolicVariant}) or breakend ({@link DefaultGenomicBreakendVariant}) variants.
+ * opposed to symbolic ({@link DefaultSymbolicVariant}) or breakend ({@link GenomicBreakendVariant}) variants.
  * This class will not permit symbolic or breakend alleles to be used. But otherwise has no restriction on the allele
  * length or sequence, so long as it is contained within the contig and is a valid nucleotide character [A,C,G,T,N].
  * <p>
@@ -23,25 +23,21 @@ import java.util.Objects;
  * @param alt
  * @param variantType
  */
-public record DefaultSequenceVariant(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, VariantType variantType) implements GenomicVariant {
+public record DefaultSequenceVariant(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, VariantType variantType) implements GenomicSequenceVariant {
 
-    public DefaultSequenceVariant(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, VariantType variantType) {
-        Objects.requireNonNull(coordinates);
+    public DefaultSequenceVariant {
+        GenomicRegion.requireValid(contig, strand, coordinates);
         Objects.requireNonNull(ref);
         Objects.requireNonNull(alt);
         Objects.requireNonNull(variantType);
         VariantType.requireNonSymbolic(alt);
+        VariantType.validateType(ref, alt, variantType);
         if (ref.length() != coordinates.length()) {
             throw new IllegalArgumentException("Ref allele length of " + ref.length() + " inconsistent with " + coordinates + " (length " + coordinates.length() + ") ref=" + ref + ", alt=" + alt);
         }
-        GenomicInterval.validateCoordinatesOnContig(contig, coordinates);
-        this.contig = Objects.requireNonNull(contig);
-        this.id = GenomicVariant.cacheId(id);
-        this.strand = Objects.requireNonNull(strand);
-        this.coordinates = coordinates;
-        this.ref = GenomicVariant.validateRefAllele(ref);
-        this.alt = GenomicVariant.validateAltAllele(alt);
-        this.variantType = VariantType.validateType(ref, alt, variantType);
+        id = GenomicVariant.cacheId(id);
+        ref = GenomicVariant.validateRefAllele(ref);
+        alt = GenomicVariant.validateAltAllele(alt);
     }
 
     public static DefaultSequenceVariant of(Contig contig, Strand strand, CoordinateSystem coordinateSystem, int start, String ref, String alt) {
@@ -108,20 +104,21 @@ public record DefaultSequenceVariant(Contig contig, String id, Strand strand, Co
     public int compareTo(GenomicVariant o) {
         return GenomicVariant.compare(this, o);
     }
-    
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(contig, strand, coordinates, ref, alt, variantType);
+    }
+
+    // CAUTION! hashcode and equals are overridden here to explicitly ignore the id as the id can be arbitrary, whereas a variant's identity is determined by its change to the reference sequence
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         DefaultSequenceVariant that = (DefaultSequenceVariant) o;
-        return Objects.equals(contig, that.contig) && strand == that.strand && Objects.equals(coordinates, that.coordinates) && Objects.equals(ref, that.ref) && Objects.equals(alt, that.alt);
+        return Objects.equals(contig, that.contig) && strand == that.strand && Objects.equals(coordinates, that.coordinates) && Objects.equals(ref, that.ref) && Objects.equals(alt, that.alt) && variantType == that.variantType;
     }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(contig, strand, coordinates, ref, alt);
-    }
-
 
     @Override
     public String toString() {

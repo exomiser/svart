@@ -4,7 +4,6 @@ import org.monarchinitiative.svart.*;
 import org.monarchinitiative.svart.Contig;
 import org.monarchinitiative.svart.coordinates.CoordinatesFormat;
 
-import java.util.Objects;
 
 /**
  * Package-private default implementation of a {@link GenomicRegion}.
@@ -15,10 +14,7 @@ import java.util.Objects;
 public record DefaultGenomicRegion(Contig contig, Strand strand, Coordinates coordinates) implements GenomicRegion, Comparable<GenomicRegion> {
 
     public DefaultGenomicRegion {
-        Objects.requireNonNull(contig, "contig must not be null");
-        Objects.requireNonNull(strand, "strand must not be null");
-        Objects.requireNonNull(coordinates, "coordinates must not be null");
-        GenomicInterval.validateCoordinatesOnContig(contig, coordinates);
+        GenomicRegion.requireValid(contig, strand, coordinates);
     }
 
     public static DefaultGenomicRegion of(Contig contig, Strand strand, Coordinates coordinates) {

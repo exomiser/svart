@@ -77,25 +77,6 @@ public final class VcfConverter {
         return GenomicVariant.of(contig, id, Strand.POSITIVE, CoordinateSystem.ONE_BASED, trimmed.start(), trimmed.ref(), trimmed.alt());
     }
 
-    /**
-     * Creates a {@link AbstractGenomicVariant.Builder} from the input VCF values. This method will only accept precise sequence variants,
-     * i.e. those with known REF and ALT allele sequences.
-     * <p>
-     * All input values should be provided exactly as seen in the VCF record, apart from multi allelic sites which should
-     * be split by alt allele and input separately. This class will handle the trimming of variants using the {@link VariantTrimmer}
-     * provided in the class constructor.
-     * <p>
-     * For symbolic variants it is necessary to use one of the  {@linkplain #convertSymbolic} methods as those variants
-     * require more information to be provided, which cannot be computed due to the input sequence being missing.
-     *
-     * @throws IllegalArgumentException if provided with a symbolic or multi-alleleic alt allele.
-     */
-    public <T extends AbstractGenomicVariant.Builder<T>> T convert(T builder, Contig contig, String id, int pos, String ref, String alt) {
-        VariantPosition trimmed = checkAndTrimNonSymbolic(pos, ref, alt);
-        Coordinates coordinates = Coordinates.ofAllele(CoordinateSystem.ONE_BASED, trimmed.start(), trimmed.ref());
-        return builder.variant(contig, id, Strand.POSITIVE, coordinates, trimmed.ref(), trimmed.alt());
-    }
-
     private VariantPosition checkAndTrimNonSymbolic(int pos, String ref, String alt) {
         VariantType.requireNonSymbolic(alt);
         return variantTrimmer.trim(Strand.POSITIVE, pos, ref, alt);
@@ -103,137 +84,96 @@ public final class VcfConverter {
 
     /**
      * Returns a {@link GenomicVariant} created from the VCF input value arguments for
-     * symbolic alleles. This method will accept any type of symbolic or breakend alt (e.g. {@literal <DEL>} or {@literal C[2:12345[}) allele.
+     * symbolic alleles. This method will accept any type of symbolic alt allele (e.g. {@literal <DEL>}).
      * <p>
      * Alleles will be trimmed according to the {@link VariantTrimmer} supplied to this class.
      * <p>
-     * Multi-allelic (e.g. CTT,CCT) ALT alleles are not supported and will throw an {@link IllegalArgumentException}
+     * Multi-allelic (e.g. CTT,CCT) or breakend (e.g. {@literal C[2:12345[}) ALT alleles are not supported and will
+     * throw an {@link IllegalArgumentException}. Use a {@linkplain #convertBreakend} method for breakend alleles.
      *
-     * @throws IllegalArgumentException when supplied with a multi-allelic alt allele
+     * @throws IllegalArgumentException when supplied with a multi-allelic or breakend alt allele
      */
     public GenomicVariant convertSymbolic(Contig contig, String id, int pos, int end, String ref, String alt, int svlen) {
-        VariantType.requireSymbolic(alt);
-        VariantPosition trimmed = variantTrimmer.trim(Strand.POSITIVE, pos, ref, alt);
-        return GenomicVariant.of(contig, id, Strand.POSITIVE, CoordinateSystem.ONE_BASED, trimmed.start(), end, trimmed.ref(), trimmed.alt(), svlen);
-    }
-
-    /**
-     * Returns a {@link GenomicVariant} created from the VCF input value arguments for
-     * symbolic alleles. This method will accept any type of symbolic or breakend alt (e.g. {@literal <DEL>} or {@literal C[2:12345[}) allele.
-     * <p>
-     * Alleles will be trimmed according to the {@link VariantTrimmer} supplied to this class.
-     * <p>
-     * Multi-allelic (e.g. CTT,CCT) ALT alleles are not supported and will throw an {@link IllegalArgumentException}
-     *
-     * @throws IllegalArgumentException when supplied with a multi-allelic alt allele
-     */
-    public GenomicVariant convertSymbolic(Contig contig, String id, int pos, int end, String ref, String alt, int svlen, String mateId, String eventId) {
+        if (VariantType.isBreakend(alt)) {
+            throw new IllegalArgumentException("Cannot convert breakend to a symbolic variant: '" + contig.name() + "-" + pos + "-" + ref + "-" + alt + "'");
+        }
         VariantType.requireSymbolic(alt);
         VariantPosition trimmed = variantTrimmer.trim(Strand.POSITIVE, pos, ref, alt);
         Coordinates coordinates = Coordinates.of(CoordinateSystem.ONE_BASED, trimmed.start(), end);
-        return GenomicVariant.of(contig, id, Strand.POSITIVE, coordinates, trimmed.ref(), trimmed.alt(), svlen, mateId, eventId);
-    }
-
-    /**
-     * Returns a {@link GenomicVariant} created from the VCF input value arguments for
-     * symbolic alleles. This method will accept any type of symbolic or breakend alt (e.g. {@literal <DEL>} or {@literal C[2:12345[}) allele.
-     * <p>
-     * Alleles will be trimmed according to the {@link VariantTrimmer} supplied to this class.
-     * <p>
-     * Multi-allelic (e.g. CTT,CCT) ALT alleles are not supported and will throw an {@link IllegalArgumentException}
-     *
-     * @throws IllegalArgumentException when supplied with a multi-allelic alt allele
-     */
-    public GenomicVariant convertSymbolic(Contig contig, String id, int start, ConfidenceInterval startCi, int end, ConfidenceInterval endCi, String ref, String alt, int svlen) {
-        VariantType.requireSymbolic(alt);
-        VariantPosition trimmed = variantTrimmer.trim(Strand.POSITIVE, start, ref, alt);
-        Coordinates coordinates = Coordinates.of(CoordinateSystem.ONE_BASED, trimmed.start(), startCi, end, endCi);
         return GenomicVariant.of(contig, id, Strand.POSITIVE, coordinates, trimmed.ref(), trimmed.alt(), svlen);
     }
 
     /**
      * Returns a {@link GenomicVariant} created from the VCF input value arguments for
-     * symbolic alleles. This method will accept any type of symbolic or breakend alt (e.g. {@literal <DEL>} or {@literal C[2:12345[}) allele.
+     * symbolic alleles. This method will accept any type of symbolic alt allele (e.g. {@literal <DEL>}).
      * <p>
      * Alleles will be trimmed according to the {@link VariantTrimmer} supplied to this class.
      * <p>
-     * Multi-allelic (e.g. CTT,CCT) ALT alleles are not supported and will throw an {@link IllegalArgumentException}
+     * Multi-allelic (e.g. CTT,CCT) or breakend (e.g. {@literal C[2:12345[}) ALT alleles are not supported and will
+     * throw an {@link IllegalArgumentException}. Use a {@linkplain #convertBreakend} method for breakend alleles.
      *
-     * @throws IllegalArgumentException when supplied with a multi-allelic alt allele
+     * @throws IllegalArgumentException when supplied with a multi-allelic or breakend alt allele
      */
-    public GenomicVariant convertSymbolic(Contig contig, String id, int start, ConfidenceInterval startCi, int end, ConfidenceInterval endCi, String ref, String alt, int svlen, String mateId, String eventId) {
+    public GenomicSymbolicVariant convertSymbolic(Contig contig, String id, int start, ConfidenceInterval startCi, int end, ConfidenceInterval endCi, String ref, String alt, int svlen) {
+        if (VariantType.isBreakend(alt)) {
+            throw new IllegalArgumentException("Cannot convert breakend to a symbolic variant: '" + contig.name() + "-" + start + "-" + ref + "-" + alt + "'");
+        }
         VariantType.requireSymbolic(alt);
         VariantPosition trimmed = variantTrimmer.trim(Strand.POSITIVE, start, ref, alt);
         Coordinates coordinates = Coordinates.of(CoordinateSystem.ONE_BASED, trimmed.start(), startCi, end, endCi);
-        return GenomicVariant.of(contig, id, Strand.POSITIVE, coordinates, trimmed.ref(), trimmed.alt(), svlen, mateId, eventId);
-    }
-
-    /**
-     * Returns a {@link AbstractGenomicVariant.Builder} created from the VCF input value arguments for
-     * symbolic alleles. This method will accept any type of symbolic or breakend alt (e.g. {@literal <DEL>} or {@literal C[2:12345[}) allele.
-     * <p>
-     * Alleles will be trimmed according to the {@link VariantTrimmer} supplied to this class.
-     * <p>
-     * Multi-allelic (e.g. CTT,CCT) ALT alleles are not supported and will throw an {@link IllegalArgumentException}
-     *
-     * @throws IllegalArgumentException when supplied with a multi-allelic alt allele
-     */
-    public <T extends AbstractGenomicVariant.Builder<T>> T convertSymbolic(T builder, Contig contig, String id, int start, ConfidenceInterval startCi, int end, ConfidenceInterval endCi, String ref, String alt, int svlen) {
-        VariantType.requireSymbolic(alt);
-        VariantPosition trimmed = variantTrimmer.trim(Strand.POSITIVE, start, ref, alt);
-        Coordinates coordinates = Coordinates.of(CoordinateSystem.ONE_BASED, trimmed.start(), startCi, end, endCi);
-        return builder.variant(contig, id, Strand.POSITIVE, coordinates, trimmed.ref(), trimmed.alt(), svlen);
+        return GenomicSymbolicVariant.of(contig, id, Strand.POSITIVE, coordinates, trimmed.ref(), trimmed.alt(), svlen);
     }
 
     /**
      * Returns a {@link GenomicBreakendVariant} created from the VCF input value arguments.
      * <p>
-     * Given the specialised type of the {@link GenomicBreakendVariant} having very different return values for the
-     * coordinates, ref and alt alleles to their unresolved symbolic {@link GenomicVariant} representations, it is
-     * recommended to prefer the use of a {@linkplain #convertSymbolic} method over the {@linkplain #convertBreakend} methods
+     * This method will only accept a breakend alt allele (e.g. {@literal C[2:12345[} or {@literal C.}). The values
+     * returned by the {@link GenomicBreakendVariant} for the coordinates, ref and alt alleles can be very different
+     * to the input VCF values. Use the {@link VcfBreakendFormatter} to convert these back to their VCF representation.
+     * <p>
+     * As with the other convert methods, the ref base is handled according to the
+     * {@link VariantTrimmer.BaseRetentionStrategy} of the {@link VariantTrimmer} of this converter. When
+     * {@link VariantTrimmer.BaseRetentionStrategy#RETAINING}, the {@link GenomicBreakendVariant} keeps the VCF ref base
+     * and its start and end cover this base. When {@link VariantTrimmer.BaseRetentionStrategy#REMOVING}, the ref is
+     * empty and the start and end are those of the left breakend, i.e. the zero-length position of the break. In this
+     * case the original ref base cannot be recovered without a reference sequence and the
+     * {@link VcfBreakendFormatter} will use an 'N' in its place.
+     * <p>
+     * The symbolic {@literal <BND>} and {@literal <TRA>} alleles are not accepted by this method. Use a
+     * {@linkplain #convertSymbolic} method for these.
+     *
+     * @throws IllegalArgumentException when supplied with a non-breakend alt allele
      */
     public GenomicBreakendVariant convertBreakend(Contig contig, String id, int position, String ref, String alt, String mateId, String eventId) {
         VariantType.requireBreakend(alt);
-        return vcfBreakendResolver.resolve(eventId, id, mateId, contig, position, ConfidenceInterval.precise(), ConfidenceInterval.precise(), ref, alt);
+        return convertBreakend(contig, id, position, ConfidenceInterval.precise(), ref, alt, ConfidenceInterval.precise(), mateId, eventId);
     }
 
     /**
      * Returns a {@link GenomicBreakendVariant} created from the VCF input value arguments.
      * <p>
-     * Given the specialised type of the {@link GenomicBreakendVariant} having very different return values for the
-     * coordinates, ref and alt alleles to their unresolved symbolic {@link GenomicVariant} representations, it is
-     * recommended to prefer the use of a {@linkplain #convertSymbolic} method over the {@linkplain #convertBreakend} methods
+     * This method will only accept a breakend alt allele (e.g. {@literal C[2:12345[} or {@literal C.}). The values
+     * returned by the {@link GenomicBreakendVariant} for the coordinates, ref and alt alleles can be very different
+     * to the input VCF values. Use the {@link VcfBreakendFormatter} to convert these back to their VCF representation.
+     * <p>
+     * As with the other convert methods, the ref base is handled according to the
+     * {@link VariantTrimmer.BaseRetentionStrategy} of the {@link VariantTrimmer} of this converter. When
+     * {@link VariantTrimmer.BaseRetentionStrategy#RETAINING}, the {@link GenomicBreakendVariant} keeps the VCF ref base
+     * and its start and end cover this base. When {@link VariantTrimmer.BaseRetentionStrategy#REMOVING}, the ref is
+     * empty and the start and end are those of the left breakend, i.e. the zero-length position of the break. In this
+     * case the original ref base cannot be recovered without a reference sequence and the
+     * {@link VcfBreakendFormatter} will use an 'N' in its place.
+     * <p>
+     * The symbolic {@literal <BND>} and {@literal <TRA>} alleles are not accepted by this method. Use a
+     * {@linkplain #convertSymbolic} method for these.
+     *
+     * @throws IllegalArgumentException when supplied with a non-breakend alt allele
      */
     public GenomicBreakendVariant convertBreakend(Contig contig, String id, int position, ConfidenceInterval ciPos, String ref, String alt, ConfidenceInterval ciEnd, String mateId, String eventId) {
         VariantType.requireBreakend(alt);
-        return vcfBreakendResolver.resolve(eventId, id, mateId, contig, position, ciPos, ciEnd, ref, alt);
-    }
-
-
-    /**
-     * Returns a {@link BaseGenomicBreakendVariant.Builder} created from the VCF input
-     * value arguments.
-     * <p>
-     * Given the specialised type of the {@link GenomicBreakendVariant} having very different return values for the
-     * coordinates, ref and alt alleles to their unresolved symbolic {@link GenomicVariant} representations, it is
-     * recommended to prefer the use of a {@linkplain #convertSymbolic} method over the {@linkplain #convertBreakend} methods.
-     */
-    public <T extends BaseGenomicBreakendVariant.Builder<T>> T convertBreakend(T builder, Contig contig, String id, int position, String ref, String alt, String mateId, String eventId) {
-        GenomicBreakendVariant breakendVariant = convertBreakend(contig, id, position, ConfidenceInterval.precise(), ref, alt, ConfidenceInterval.precise(), mateId, eventId);
-        return builder.breakendVariant(breakendVariant);
-    }
-
-    /**
-     * Returns a {@link BaseGenomicBreakendVariant.Builder} created from the VCF input
-     * value arguments.
-     * <p>
-     * Given the specialised type of the {@link GenomicBreakendVariant} having very different return values for the
-     * coordinates, ref and alt alleles to their unresolved symbolic {@link GenomicVariant} representations, it is
-     * recommended to prefer the use of a {@linkplain #convertSymbolic} method over the {@linkplain #convertBreakend} methods.
-     */
-    public <T extends BaseGenomicBreakendVariant.Builder<T>> T convertBreakend(T builder, Contig contig, String id, int position, ConfidenceInterval ciPos, String ref, String alt, ConfidenceInterval ciEnd, String mateId, String eventId) {
-        GenomicBreakendVariant breakendVariant = convertBreakend(contig, id, position, ciPos, ref, alt, ciEnd, mateId, eventId);
-        return builder.breakendVariant(breakendVariant);
+        // the alt allele needs to be resolved with the ref (padding) base present, so the trimming is done afterwards
+        GenomicBreakendVariant resolved = vcfBreakendResolver.resolve(eventId, id, mateId, contig, position, ciPos, ciEnd, ref, alt);
+        return variantTrimmer.trimVariant(resolved);
     }
 
     @Override

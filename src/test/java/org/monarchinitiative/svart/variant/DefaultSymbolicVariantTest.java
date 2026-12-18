@@ -1,12 +1,10 @@
 package org.monarchinitiative.svart.variant;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.monarchinitiative.svart.*;
 import org.monarchinitiative.svart.Contig;
-import org.monarchinitiative.svart.assembly.GenomicAssemblies;
 import org.monarchinitiative.svart.CoordinateSystem;
 import org.monarchinitiative.svart.CoordinatesOutOfBoundsException;
 import org.monarchinitiative.svart.GenomicRegion;
@@ -30,6 +28,12 @@ class DefaultSymbolicVariantTest {
     }
 
     @Test
+    void throwsExceptionWhenBreakend() {
+        Exception exception = assertThrows(IllegalArgumentException.class, () -> DefaultSymbolicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "AGTC", "GAGTC[2:8[", 2));
+        assertThat(exception.getMessage(), containsString("Illegal breakend allele 'GAGTC[2:8['"));
+    }
+
+    @Test
     void shouldBeSymbolic() {
         GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<INS>", 100);
         assertThat(instance.isSymbolic(), equalTo(true));
@@ -45,9 +49,8 @@ class DefaultSymbolicVariantTest {
     @CsvSource({
             "A, <BND>",
             "A, <TRA>",
-            "AGTC, GAGTC[2:8[",
     })
-    void shouldBeBreakend(String ref, String alt) {
+    void shouldBeSymbolicBreakend(String ref, String alt) {
         GenomicVariant instance = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, ref, alt, 0);
         assertThat(instance.isBreakend(), equalTo(true));
     }
@@ -198,34 +201,8 @@ class DefaultSymbolicVariantTest {
         assertThat(instance.variantType(), equalTo(VariantType.BND));
         assertThat(instance.length(), equalTo(1));
         assertThat(instance.changeLength(), equalTo(0));
-    }
-
-    @Test
-    void canCreateSymbolicBreakendAllele() {
-        GenomicVariant instance = DefaultSymbolicVariant.of(chr1, "bnd_u", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "G]2:123456]", 0, "bnd_v", "event_1");
-        assertThat(instance.contig(), equalTo(chr1));
-        assertThat(instance.strand(), equalTo(Strand.POSITIVE));
-        assertThat(instance.start(), equalTo(1));
-        assertThat(instance.end(), equalTo(1));
-        assertThat(instance.ref(), equalTo("A"));
-        assertThat(instance.alt(), equalTo("G]2:123456]"));
-        assertThat(instance.variantType(), equalTo(VariantType.BND));
-        assertThat(instance.length(), equalTo(1));
-        assertThat(instance.changeLength(), equalTo(0));
-        assertThat(instance.mateId(), equalTo("bnd_v"));
-        assertThat(instance.eventId(), equalTo("event_1"));
-    }
-
-    @Test
-    void symbolicTelomericBreakend() {
-        // chrUn_KI270435v1 92984 SV_318_2 N N[chr15:17081574[ 80
-        DefaultSymbolicVariant variant = DefaultSymbolicVariant.of(GenomicAssemblies.GRCh38p13().contigByName("chrUn_KI270435v1"), "SV_318_2", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 92984, 92984, "N", "N[chr15:17081574[", 0);
-        assertThat(variant.contigName(), equalTo("HSCHRUN_RANDOM_128"));
-        assertThat(variant.coordinates(), equalTo(Coordinates.of(CoordinateSystem.ONE_BASED, 92984, 92984)));
-        assertThat(variant.id(), equalTo("SV_318_2"));
-        assertThat(variant.ref(), equalTo("N"));
-        assertThat(variant.alt(), equalTo("N[chr15:17081574["));
-        assertThat(variant.isBreakend(), equalTo(true));
+        assertThat(instance.isSymbolic(), is(true));
+        assertThat(instance.isBreakend(), is(true));
     }
 
     @Test
@@ -233,7 +210,6 @@ class DefaultSymbolicVariantTest {
         assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA").isSymbolic(), is(false));
         assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "A", "<DEL>", -99).isSymbolic(), is(true));
         assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "<BND>", 0).isSymbolic(), is(true));
-        assertThat(GenomicVariant.of(chr1, "bnd_u", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "A", "G]2:123456]", 0).isSymbolic(), is(true));
     }
 
     @Test

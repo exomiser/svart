@@ -18,8 +18,8 @@ class UnresolvedGenomicBreakendTest {
         assertThat(instance.coordinateSystem(), equalTo(coordinateSystem));
         assertThat(instance.start(), equalTo(start));
         assertThat(instance.id(), equalTo(""));
-        assertThat(instance.mateId(), equalTo(""));
         assertThat(instance.isUnresolved(), equalTo(true));
+        assertThat(instance.isTelomeric(), equalTo(false));
     }
 
     @ParameterizedTest
@@ -32,5 +32,21 @@ class UnresolvedGenomicBreakendTest {
         assertThat(instance.coordinateSystem(), equalTo(coordinateSystem));
         assertThat(instance.id(), equalTo(id));
         assertThat(instance.isUnresolved(), equalTo(true));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ONE_BASED",
+            "ZERO_BASED",
+    })
+    void equalsAndHashCodeUseState(CoordinateSystem coordinateSystem) {
+        UnresolvedGenomicBreakend instance = UnresolvedGenomicBreakend.of(coordinateSystem, "bnd1");
+        UnresolvedGenomicBreakend same = UnresolvedGenomicBreakend.of(coordinateSystem, "bnd1");
+        assertThat(instance, equalTo(same));
+        assertThat(instance.hashCode(), equalTo(same.hashCode()));
+        assertThat(instance.equals(UnresolvedGenomicBreakend.of(coordinateSystem, "bnd2")), equalTo(false));
+        assertThat(instance.equals(UnresolvedGenomicBreakend.of(coordinateSystem == CoordinateSystem.ONE_BASED ? CoordinateSystem.ZERO_BASED : CoordinateSystem.ONE_BASED, "bnd1")), equalTo(false));
+        // round-trips through the other coordinate system to an equal instance
+        assertThat(instance.toZeroBased().toOneBased().withCoordinateSystem(coordinateSystem), equalTo(instance));
     }
 }

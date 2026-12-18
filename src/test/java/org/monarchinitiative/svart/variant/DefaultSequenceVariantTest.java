@@ -321,15 +321,15 @@ class DefaultSequenceVariantTest {
         assertTrue(largeIns.contains(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "T")));
         assertTrue(largeIns.contains(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ZERO_BASED, 0, "A", "T")));
         assertFalse(largeIns.contains(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 200, "C", "A")));
-        assertTrue(largeIns.contains(DefaultGenomicBreakend.of(chr1, "bnd_A", Strand.POSITIVE, CoordinateSystem.zeroBased(), 0, 0)));
+        assertTrue(largeIns.contains(GenomicBreakend.of(chr1, "bnd_A", Strand.POSITIVE, CoordinateSystem.zeroBased(), 0, 0)));
     }
 
     @Test
     void DefaultVariantOverlapsOther() {
         GenomicVariant largeIns = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 100, "T", "<INS>", 100);
         GenomicVariant otherIns = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 99, 299, "C", "<INS>", 200);
-        assertTrue(largeIns.overlapsWith(otherIns));
-        assertTrue(otherIns.overlapsWith(largeIns));
+        assertTrue(largeIns.overlaps(otherIns));
+        assertTrue(otherIns.overlaps(largeIns));
     }
 
     @Test

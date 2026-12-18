@@ -1,12 +1,6 @@
-package org.monarchinitiative.svart.variant;
+package org.monarchinitiative.svart;
 
 import org.junit.jupiter.api.Test;
-import org.monarchinitiative.svart.*;
-import org.monarchinitiative.svart.Contig;
-import org.monarchinitiative.svart.ConfidenceInterval;
-import org.monarchinitiative.svart.CoordinateSystem;
-import org.monarchinitiative.svart.Coordinates;
-import org.monarchinitiative.svart.Strand;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -14,7 +8,7 @@ import static org.hamcrest.Matchers.*;
 /**
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  */
-class DefaultGenomicBreakendTest {
+class ResolvedGenomicBreakendTest {
 
     private static final Contig ctg1 = TestContig.of(1, 10);
 
@@ -23,7 +17,7 @@ class DefaultGenomicBreakendTest {
         int position = 3;
         ConfidenceInterval ciPos = ConfidenceInterval.of(-2, 1);
         Coordinates coordinates = Coordinates.of(CoordinateSystem.zeroBased(), position, ciPos, position, ciPos);
-        GenomicBreakend breakend = DefaultGenomicBreakend.of(ctg1, "a", Strand.POSITIVE, coordinates);
+        GenomicBreakend breakend = GenomicBreakend.of(ctg1, "a", Strand.POSITIVE, coordinates);
 
         assertThat(breakend.contig(), equalTo(ctg1));
         assertThat(breakend.strand(), equalTo(Strand.POSITIVE));
@@ -31,12 +25,32 @@ class DefaultGenomicBreakendTest {
         assertThat(breakend.id(), equalTo("a"));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            // ctg1 has length 10. Positions are the zero-based position of the break
+            "POSITIVE, -1, true",
+            "POSITIVE,  0, true",
+            "POSITIVE,  1, false",
+            "POSITIVE,  9, false",
+            "POSITIVE, 10, true",
+            "POSITIVE, 11, true",
+            "NEGATIVE,  0, true",
+            "NEGATIVE,  5, false",
+            "NEGATIVE, 10, true",
+    })
+    void isTelomeric(Strand strand, int position, boolean expected) {
+        GenomicBreakend breakend = GenomicBreakend.of(ctg1, "a", strand, Coordinates.of(CoordinateSystem.zeroBased(), position, position));
+        assertThat(breakend.isTelomeric(), equalTo(expected));
+        assertThat(breakend.toOppositeStrand().isTelomeric(), equalTo(expected));
+        assertThat(breakend.withCoordinateSystem(CoordinateSystem.oneBased()).isTelomeric(), equalTo(expected));
+    }
+
     @Test
     void withStrand() {
         int position = 3;
         ConfidenceInterval ciPos = ConfidenceInterval.of(-2, 1);
         Coordinates coordinates = Coordinates.of(CoordinateSystem.zeroBased(), position, ciPos, position, ciPos);
-        GenomicBreakend posBreakend = DefaultGenomicBreakend.of(ctg1, "a", Strand.POSITIVE, coordinates);
+        GenomicBreakend posBreakend = GenomicBreakend.of(ctg1, "a", Strand.POSITIVE, coordinates);
 
         assertThat(posBreakend.withStrand(Strand.POSITIVE), is(sameInstance(posBreakend)));
 

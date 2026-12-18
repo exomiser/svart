@@ -13,11 +13,28 @@ import java.util.Comparator;
  * <p>
  * For regions not requiring the ability to be transposed or converted from one {@link Strand} or {@link CoordinateSystem} to
  * another, the {@link GenomicInterval} interface should be implemented.
+ * <p>
+ * Note that for classes implementing this interface, it is <b>strongly</b> recommended that they call the
+ * requireValid method at construction time in order to avoid errors later on.
  *
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  * @author Daniel Danis <daniel.danis@jax.org>
  */
 public interface GenomicRegion extends GenomicInterval, Convertible<GenomicRegion>, Transposable<GenomicRegion> {
+
+    /**
+     * Ensures that the input variables are not null and that the coordinates fit within the length of the contig.
+     * It is <b>strongly</b> recommended that classes implementing {@link GenomicInterval} use this method to validate
+     * their inputs.
+     *
+     * @param contig      {@link Contig} on which the interval is located
+     * @param strand {@link Strand} of the interval.
+     * @param coordinates {@link Coordinates} of the interval.
+     * @throws CoordinatesOutOfBoundsException when the coordinates overflow the length of the contig.
+     */
+    static void requireValid(Contig contig, Strand strand, Coordinates coordinates) {
+        GenomicInterval.requireValid(contig, strand, coordinates);
+    }
 
     @Override
     GenomicRegion withCoordinateSystem(CoordinateSystem coordinateSystem);

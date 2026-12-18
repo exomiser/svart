@@ -3,6 +3,7 @@ package org.monarchinitiative.svart;
 import org.monarchinitiative.svart.region.DefaultGenomicInterval;
 
 import java.util.Comparator;
+import java.util.Objects;
 
 /**
  * A {@link GenomicInterval} is an {@link Interval} on a {@link Strand} of a {@link Contig}. e.g. transcribed, regulatory
@@ -15,9 +16,37 @@ import java.util.Comparator;
  * without the requirement to create a new object first.
  * <p>
  * Note that for classes implementing this interface, it is <b>strongly</b> recommended that they call the
- * validateCoordinatesOnContig method at construction time in order to avoid errors later on.
+ * requireValid method at construction time in order to avoid errors later on.
  */
 public interface GenomicInterval extends Stranded, Interval {
+
+    /**
+     * Ensures that the input variables are not null and that the coordinates fit within the length of the contig.
+     * It is <b>strongly</b> recommended that classes implementing {@link GenomicInterval} use this method to validate
+     * their inputs.
+     *
+     * @param contig      {@link Contig} on which the interval is located
+     * @param strand {@link Strand} of the interval.
+     * @param coordinates {@link Coordinates} of the interval.
+     * @throws CoordinatesOutOfBoundsException when the coordinates overflow the length of the contig.
+     */
+    static void requireValid(Contig contig, Strand strand, Coordinates coordinates) {
+        Objects.requireNonNull(contig, "contig must not be null");
+        Objects.requireNonNull(strand, "strand must not be null");
+        Objects.requireNonNull(coordinates, "coordinates must not be null");
+        GenomicInterval.validateCoordinatesOnContig(contig, coordinates);
+    }
+
+    /**
+     * Ensures that the coordinates fit within the length of the contig.
+     *
+     * @param contig      {@link Contig} on which the interval is located
+     * @param coordinates {@link Coordinates} of the interval.
+     * @throws CoordinatesOutOfBoundsException when the coordinates overflow the length of the contig.
+     */
+    static void validateCoordinatesOnContig(Contig contig, Coordinates coordinates) {
+        coordinates.validateCoordinatesOnContig(contig);
+    }
 
     /**
      * @return contig where the region is located
@@ -33,22 +62,10 @@ public interface GenomicInterval extends Stranded, Interval {
     }
 
     /**
-     * Ensures that the coordinates fit within the length of the contig. It is <b>strongly</b> recommended that classes
-     * implementing {@link GenomicInterval} use this method to validate their inputs.
-     *
-     * @param contig      {@link Contig} on which the interval is located
-     * @param coordinates {@link Coordinates} of the interval.
-     * @throws CoordinatesOutOfBoundsException when the coordinates overflow the length of the contig.
-     */
-    static void validateCoordinatesOnContig(Contig contig, Coordinates coordinates) {
-        coordinates.validateCoordinatesOnContig(contig);
-    }
-
-    /**
      * @param other chromosomal region
      * @return true if the interval shares at least 1 bp with the <code>other</code> interval
      */
-    default boolean overlapsWith(GenomicInterval other) {
+    default boolean overlaps(GenomicInterval other) {
         if (this.contigId() != other.contigId()) {
             return false;
         }

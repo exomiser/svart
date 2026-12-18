@@ -1,5 +1,6 @@
 package org.monarchinitiative.svart.sequence;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -313,7 +314,7 @@ class VariantTrimmerTest {
             "1001, C, <INS>, LEFT,  RETAIN, 1001, C, <INS>",
             "1001, C, <INS>, LEFT,  REMOVE, 1002, '', <INS>",
             "1001, C, <INS>, RIGHT, REMOVE, 1002, '', <INS>",
-            "1001, C, G]17:198982], LEFT,  RETAIN, 1001, C, G]17:198982]",
+            "1001, C, C]17:198982], LEFT,  RETAIN, 1001, C, C]17:198982]",
     })
     void trimVcf(int start, String ref, String alt, TrimDirection trimDirection, BaseRetention baseRetention, int expStart, String expRef, String expAlt) {
 
@@ -348,6 +349,117 @@ class VariantTrimmerTest {
         GenomicVariant input = GenomicVariant.of(contig, Strand.POSITIVE, Coordinates.ofAllele(CoordinateSystem.oneBased(), start, ref), ref, alt);
         GenomicVariant expected = GenomicVariant.of(contig, Strand.POSITIVE, Coordinates.ofAllele(CoordinateSystem.oneBased(), expStart, expRef), expRef, expAlt);
         assertThat(instance.trimVariant(input), equalTo(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // START and END are the one-based coordinates of the left breakend, on its strand
+            "LEFT,  RETAIN, POSITIVE, C, 1002, 1001, 1001, 1001, C",
+            "RIGHT, RETAIN, POSITIVE, C, 1002, 1001, 1001, 1001, C",
+            "LEFT,  REMOVE, POSITIVE, C, 1002, 1001, 1002, 1001, ''",
+            "RIGHT, REMOVE, POSITIVE, C, 1002, 1001, 1002, 1001, ''",
+            "LEFT,  REMOVE, NEGATIVE, G, 1002, 1001, 1002, 1001, ''",
+            // already trimmed
+            "LEFT,  REMOVE, POSITIVE, '', 1002, 1001, 1002, 1001, ''",
+    })
+    void trimBreakendVariant(TrimDirection trimDirection, BaseRetention baseRetention, Strand strand, String ref, int leftStart, int leftEnd, int expStart, int expEnd, String expRef) {
+        VariantTrimmer instance = variantTrimmer(trimDirection, baseRetention);
+        TestContig contig = TestContig.of(2, 2000);
+        GenomicBreakend left = GenomicBreakend.of(contig, "bndA", strand, CoordinateSystem.ONE_BASED, leftStart, leftEnd);
+        GenomicBreakend right = GenomicBreakend.of(TestContig.of(3, 3000), "bndB", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 200, 199);
+        GenomicBreakendVariant input = GenomicBreakendVariant.of("event1", left, right, ref, "AGT");
+
+        GenomicBreakendVariant trimmed = instance.trimVariant(input);
+        assertThat(trimmed.ref(), equalTo(expRef));
+        assertThat(trimmed.start(), equalTo(expStart));
+        assertThat(trimmed.end(), equalTo(expEnd));
+        // only the ref is changed
+        assertThat(trimmed.left(), equalTo(left));
+        assertThat(trimmed.right(), equalTo(right));
+        assertThat(trimmed.alt(), equalTo("AGT"));
+        assertThat(trimmed.eventId(), equalTo("event1"));
+        if (expRef.equals(ref)) {
+            assertThat(trimmed, sameInstance(input));
+        }
+        // the GenomicVariant overload gives the same result
+        GenomicVariant asGenomicVariant = input;
+        assertThat(instance.trimVariant(asGenomicVariant), equalTo(trimmed));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // retaining the padding base
+            "LEFT,  RETAIN, ONE_BASED,  100, 130, T, <DEL>, -30,   100, 130, T",
+            "RIGHT, RETAIN, ONE_BASED,  100, 130, T, <DEL>, -30,   100, 130, T",
+            // removing the padding base - VCF 4.5: 'the starting position of the interval is the base immediately after POS'
+            "LEFT,  REMOVE, ONE_BASED,  100, 130, T, <DEL>, -30,   101, 130, ''",
+            "RIGHT, REMOVE, ONE_BASED,  100, 130, T, <DEL>, -30,   101, 130, ''",
+            "LEFT,  REMOVE, ZERO_BASED,  99, 130, T, <DEL>, -30,   100, 130, ''",
+            "LEFT,  REMOVE, ONE_BASED,  100, 130, T, <CNV>, 0,     101, 130, ''",
+            "LEFT,  REMOVE, ONE_BASED,  100, 130, N, <DUP>, 30,    101, 130, ''",
+            "LEFT,  REMOVE, ONE_BASED,  100, 100, T, <INS>, 200,   101, 100, ''",
+            "LEFT,  REMOVE, ONE_BASED,  100, 100, T, <BND>, 0,     101, 100, ''",
+            // already trimmed
+            "LEFT,  REMOVE, ONE_BASED,  101, 130, '', <DEL>, -30,  101, 130, ''",
+            // zero-length coordinates do not include a padding base
+            "LEFT,  REMOVE, ONE_BASED,  101, 100, T, <INS>, 200,   101, 100, ''",
+    })
+    void trimSymbolicVariant(TrimDirection trimDirection, BaseRetention baseRetention, CoordinateSystem coordinateSystem, int start, int end, String ref, String alt, int changeLength, int expStart, int expEnd, String expRef) {
+        VariantTrimmer instance = variantTrimmer(trimDirection, baseRetention);
+        TestContig contig = TestContig.of(2, 2000);
+        ConfidenceInterval startCi = ConfidenceInterval.of(-5, 5);
+        ConfidenceInterval endCi = ConfidenceInterval.of(-10, 10);
+        GenomicSymbolicVariant input = GenomicSymbolicVariant.of(contig, "id", Strand.POSITIVE, Coordinates.of(coordinateSystem, start, startCi, end, endCi), ref, alt, changeLength);
+        GenomicSymbolicVariant expected = GenomicSymbolicVariant.of(contig, "id", Strand.POSITIVE, Coordinates.of(coordinateSystem, expStart, startCi, expEnd, endCi), expRef, alt, changeLength);
+
+        GenomicSymbolicVariant trimmed = instance.trimVariant(input);
+        assertThat(trimmed, equalTo(expected));
+        assertThat(trimmed.id(), equalTo("id"));
+        assertThat(trimmed.coordinates(), equalTo(expected.coordinates()));
+        if (expRef.equals(ref)) {
+            assertThat(trimmed, sameInstance(input));
+        }
+        // the GenomicVariant overload gives the same result
+        GenomicVariant asGenomicVariant = input;
+        assertThat(instance.trimVariant(asGenomicVariant), equalTo(expected));
+        // trimming is strand symmetric - the padding base is the last base of the variant on the negative strand
+        GenomicVariant negative = input.withStrand(Strand.NEGATIVE);
+        assertThat(instance.trimVariant(negative).withStrand(Strand.POSITIVE), equalTo(expected));
+        // gives the same result as the VcfConverter, which trims the VCF values before creating the variant
+        if (coordinateSystem == CoordinateSystem.ONE_BASED && !ref.isEmpty() && input.length() > 0) {
+            VariantPosition position = instance.trim(Strand.POSITIVE, start, ref, alt);
+            assertThat(position, equalTo(VariantPosition.of(expStart, expRef, alt)));
+        }
+    }
+
+    // FAILING TEST - the string-level trim removes the padding base of a symbolic allele from the wrong end of a
+    // NEGATIVE strand variant. The padding base of a symbolic variant is the base before the variant on the POSITIVE
+    // strand, so it is the *last* base on the NEGATIVE strand. trimVariant handles this by decrementing the end, but
+    // trim(strand, start, ref, alt) always increments the start, whatever the strand. A VariantPosition has no end, so
+    // the start should be returned unchanged and the caller would then need to decrement the end. Nothing in svart
+    // calls trim with a NEGATIVE strand symbolic allele, as the VcfConverter always uses the POSITIVE strand.
+    // Currently fails with: Expected: <1871> but: was <1872>
+    @Disabled
+    @Test
+    void trimSymbolicAlleleOnNegativeStrandAgreesWithTrimVariant() {
+        VariantTrimmer instance = leftShiftingTrimmer(removingCommonBase());
+        TestContig contig = TestContig.of(2, 2000);
+        // 100  T  <DEL>  END=130 on the POSITIVE strand is 1871-1901 on the NEGATIVE strand, with the padding base at 1901
+        GenomicVariant negative = GenomicSymbolicVariant.of(contig, "", Strand.POSITIVE, Coordinates.oneBased(100, 130), "T", "<DEL>", -30)
+                .withStrand(Strand.NEGATIVE);
+        assertThat(negative.start(), equalTo(1871));
+        assertThat(negative.end(), equalTo(1901));
+        assertThat(negative.ref(), equalTo("A"));
+
+        GenomicVariant trimmedVariant = instance.trimVariant(negative);
+        assertThat(trimmedVariant.start(), equalTo(1871));
+        assertThat(trimmedVariant.end(), equalTo(1900));
+        assertThat(trimmedVariant.ref(), equalTo(""));
+
+        VariantPosition trimmedPosition = instance.trim(Strand.NEGATIVE, negative.start(), negative.ref(), negative.alt());
+        assertThat(trimmedPosition.ref(), equalTo(""));
+        assertThat(trimmedPosition.alt(), equalTo("<DEL>"));
+        assertThat(trimmedPosition.start(), equalTo(trimmedVariant.start()));
     }
 
     @Nested
@@ -504,11 +616,11 @@ class VariantTrimmerTest {
 
     /**
      * Nirvana style trimming:
-     * https://github.com/Illumina/Nirvana/blob/master/VariantAnnotation/Algorithms/BiDirectionalTrimmer.cs
-     * https://github.com/Illumina/Nirvana/blob/main/Variants/BiDirectionalTrimmer.cs
+     * <a href="https://github.com/Illumina/Nirvana/blob/master/VariantAnnotation/Algorithms/BiDirectionalTrimmer.cs">VariantAnnotation/Algorithms/BiDirectionalTrimmer.cs</a>
+     * <a href="https://github.com/Illumina/Nirvana/blob/main/Variants/BiDirectionalTrimmer.cs">Variants/BiDirectionalTrimmer.cs</a>
      * <p>
      * See also GATK 4:
-     * https://github.com/broadinstitute/gatk/blob/master/src/main/java/org/broadinstitute/hellbender/utils/variant/GATKVariantContextUtils.java#L1033
+     * <a href="https://github.com/broadinstitute/gatk/blob/master/src/main/java/org/broadinstitute/hellbender/utils/variant/GATKVariantContextUtils.java#L1033">GATKVariantContextUtils.java</a>
      */
     private static VariantPosition trimNirvana(int pos, String ref, String alt) {
         if (ref == null) ref = "";

@@ -1,13 +1,11 @@
 package org.monarchinitiative.svart;
 
-import org.monarchinitiative.svart.sequence.NucleotideSeq;
 import org.monarchinitiative.svart.variant.*;
 import org.monarchinitiative.svart.vcf.VcfBreakendFormatter;
 import org.monarchinitiative.svart.vcf.VcfBreakendResolver;
 import org.monarchinitiative.svart.vcf.VcfConverter;
 
 import java.util.Comparator;
-import java.util.Objects;
 
 /**
  * A {@link GenomicVariant} represents a variation of the sequence of a {@link GenomicRegion}. It is the key abstraction
@@ -36,40 +34,25 @@ import java.util.Objects;
  * {@link GenomicVariant} using the {@link VcfConverter} as this will coordinate trimming
  * and creation of {@link GenomicVariant} objects.
  * <p>
- * The {@link GenomicVariant} can be used to represent sequence, symbolic or breakend variant types, although the breakend
- * type has a unique ALT allele format used to describe the mate of the current break. These can be represented more
- * fully by the {@link GenomicBreakendVariant} and its companion {@link GenomicBreakend} interface. Due to the differences
- * in their representation it is recommended that applications use the symbolic {@link GenomicVariant} representation,
- * unless they specifically need a {@link GenomicBreakendVariant}.
+ * A {@link GenomicVariant} is always one of three kinds: a {@link GenomicSequenceVariant}, where the REF and ALT
+ * sequences are known, a {@link GenomicSymbolicVariant}, where the ALT allele is a symbol such as {@literal <DEL>}, or a
+ * {@link GenomicBreakendVariant}. As this interface is sealed, a {@code switch} over these kinds does not need a default
+ * case. Classes needing to add data to a variant should implement {@link GenomicVariantWrapper}.
  * <p>
- * A {@link GenomicVariant} can be converted into a {@link GenomicBreakendVariant} using the
- * {@link VcfBreakendResolver} utility class and the {@link GenomicBreakendVariant} will
- * provide the means of representing itself as a symbolic {@link GenomicVariant} via the
- * {@link GenomicBreakendVariant#toSymbolicGenomicVariant()} method or this can be done manually using the
- * {@link VcfBreakendFormatter} utility.
+ * The static factory methods on this interface create sequence and symbolic variants. Breakend ALT alleles (e.g.
+ * {@literal C[2:321682[} or {@literal C.}) use a unique format to describe the mate of the current break and are only
+ * represented by the {@link GenomicBreakendVariant} and its companion {@link GenomicBreakend}. These are created using
+ * {@link VcfConverter#convertBreakend} or the {@link VcfBreakendResolver} and the static factory methods on this
+ * interface will throw an {@link IllegalArgumentException} if given one. The {@link VcfBreakendFormatter} will convert
+ * a {@link GenomicBreakendVariant} back to its VCF representation. The symbolic {@literal <BND>} and {@literal <TRA>}
+ * can be represented by a {@link GenomicSymbolicVariant}, but in this case they cannot describe the mate breakend.
  *
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  * @author Daniel Danis <daniel.danis@jax.org>
  */
-public interface GenomicVariant extends GenomicRegion {
+public sealed interface GenomicVariant extends GenomicRegion permits GenomicSequenceVariant, GenomicSymbolicVariant, GenomicBreakendVariant {
 
     String id();
-
-    /**
-     * For breakend variants. Returns the mateId of the mated breakend if set.
-     * @return The mateId or empty if not set.
-     */
-    default String mateId() {
-        return "";
-    }
-
-    /**
-     * For breakend variants. Returns the eventId of breakend if set.
-     * @return The eventId or empty if not set.
-     */
-    default String eventId() {
-        return "";
-    }
 
     /**
      * @return String with the reference allele in the variant, without common
@@ -153,31 +136,22 @@ public interface GenomicVariant extends GenomicRegion {
         return result;
     }
 
-    static GenomicVariant of(Contig contig, Strand strand, Coordinates coordinates, String ref, String alt) {
+    static GenomicSequenceVariant of(Contig contig, Strand strand, Coordinates coordinates, String ref, String alt) {
         return of(contig, "", strand, coordinates, ref, alt);
     }
 
-    static GenomicVariant of(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt) {
+    static GenomicSequenceVariant of(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt) {
         requireLengthIfSymbolic(alt);
-        if (ref.length() != coordinates.length()) {
-            throw new IllegalArgumentException("Ref allele length of " + ref.length() + " inconsistent with " + coordinates + " (length " + coordinates.length() + ") ref=" + ref + ", alt=" + alt);
-        }
-        if (CompactSequenceVariant.canBeCompactVariant(ref, alt)) {
-            return CompactSequenceVariant.of(contig, id, strand, coordinates.coordinateSystem(), coordinates.start(), ref, alt);
-        }
-        return DefaultSequenceVariant.of(contig, id, strand, coordinates, ref, alt);
+        return GenomicSequenceVariant.of(contig, id, strand, coordinates, ref, alt);
     }
 
-    static GenomicVariant of(Contig contig, Strand strand, CoordinateSystem coordinateSystem, int start, String ref, String alt) {
+    static GenomicSequenceVariant of(Contig contig, Strand strand, CoordinateSystem coordinateSystem, int start, String ref, String alt) {
         return of(contig, "", strand, coordinateSystem, start, ref, alt);
     }
 
-    static GenomicVariant of(Contig contig, String id, Strand strand, CoordinateSystem coordinateSystem, int start, String ref, String alt) {
+    static GenomicSequenceVariant of(Contig contig, String id, Strand strand, CoordinateSystem coordinateSystem, int start, String ref, String alt) {
         requireLengthIfSymbolic(alt);
-        if (CompactSequenceVariant.canBeCompactVariant(ref, alt)) {
-            return CompactSequenceVariant.of(contig, id, strand, coordinateSystem, start, ref, alt);
-        }
-        return DefaultSequenceVariant.of(contig, id, strand, coordinateSystem, start, ref, alt);
+        return GenomicSequenceVariant.of(contig, id, strand, coordinateSystem, start, ref, alt);
     }
 
     static GenomicVariant of(Contig contig, Strand strand, Coordinates coordinates, String ref, String alt, int changeLength) {
@@ -188,7 +162,8 @@ public interface GenomicVariant extends GenomicRegion {
         if (!VariantType.isSymbolic(alt)) {
             return of(contig, id, strand, coordinates, ref, alt);
         }
-        return DefaultSymbolicVariant.of(contig, id, strand, coordinates, ref, alt, changeLength);
+        VariantType.requireNonBreakend(alt);
+        return GenomicSymbolicVariant.of(contig, id, strand, coordinates, ref, alt, changeLength);
     }
 
     static GenomicVariant of(Contig contig, Strand strand, CoordinateSystem coordinateSystem, int start, int end, String ref, String alt, int changeLength) {
@@ -199,15 +174,9 @@ public interface GenomicVariant extends GenomicRegion {
         if (!VariantType.isSymbolic(alt)) {
             return of(contig, id, strand, coordinateSystem, start, ref, alt);
         }
+        VariantType.requireNonBreakend(alt);
         Coordinates coordinates = Coordinates.of(coordinateSystem, start, end);
-        return DefaultSymbolicVariant.of(contig, id, strand, coordinates, ref, alt, changeLength);
-    }
-
-    static GenomicVariant of(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, int changeLength, String mateId, String eventId) {
-        if (!VariantType.isSymbolic(alt)) {
-            return of(contig, id, strand, coordinates, ref, alt);
-        }
-        return DefaultSymbolicVariant.of(contig, id, strand, coordinates, ref, alt, changeLength, mateId, eventId);
+        return GenomicSymbolicVariant.of(contig, id, strand, coordinates, ref, alt, changeLength);
     }
 
     private static void requireLengthIfSymbolic(String alt) {
@@ -275,176 +244,4 @@ public interface GenomicVariant extends GenomicRegion {
         return start + ref.length() + Coordinates.endDelta(coordinateSystem);
     }
 
-    static Builder builder() {
-        return new Builder();
-    }
-
-    class Builder {
-
-        private static final Coordinates DEFAULT_COORDINATES = Coordinates.of(CoordinateSystem.ONE_BASED, 1, 1);
-
-        protected Contig contig = Contig.unknown();
-        // we're primarily interested in VCF coordinates, so we're defaulting to 1-based coordinates on the + strand
-        protected Strand strand = Strand.POSITIVE;
-        protected Coordinates coordinates = DEFAULT_COORDINATES;
-
-        // n.b. this class does not offer the usual plethora of Builder options for each and every variable as they are
-        // inherently linked to one-another and to allow this will more than likely ensure that objects are built in an
-        // improper state. These methods are intended to allow subclasses to easily pass in the correct parameters to
-        // maintain the correct state when finally built.
-        protected String id = "";
-        protected String ref = "";
-        protected String alt = "";
-
-        protected int changeLength = 0;
-
-        // breakend-specific fields
-        protected String mateId = "";
-        protected String eventId = "";
-
-        // n.b. this class does not offer the usual plethora of Builder options for each and every variable as they are
-        // inherently linked to one-another and to allow this will more than likely ensure that objects are built in an
-        // improper state. These methods are intended to allow subclasses to easily pass in the correct parameters so as
-        // to maintain the correct state when finally built.
-
-        public Builder variant(GenomicVariant genomicVariant) {
-            Objects.requireNonNull(genomicVariant, "variant cannot be null");
-            return variant(genomicVariant.contig(),
-                    genomicVariant.strand(),
-                    genomicVariant.coordinates(),
-                    genomicVariant.ref(),
-                    genomicVariant.alt(),
-                    genomicVariant.changeLength())
-                    .id(genomicVariant.id())
-                    .mateId(genomicVariant.mateId())
-                    .eventId(genomicVariant.eventId());
-        }
-
-        public Builder variant(Contig contig, Strand strand, CoordinateSystem coordinateSystem, int start, String ref, String alt) {
-            requireLengthIfSymbolic(alt);
-            this.contig = Objects.requireNonNull(contig, "contig must not be null");
-            this.strand = Objects.requireNonNull(strand, "strand must not be null");
-            int end = GenomicVariant.calculateEnd(start, coordinateSystem, ref, alt);
-            this.coordinates = Coordinates.of(coordinateSystem, start, end);
-            this.ref = Objects.requireNonNull(ref);
-            this.alt = Objects.requireNonNull(alt);
-            this.changeLength = GenomicVariant.calculateChangeLength(ref, alt);
-            return this;
-        }
-
-        public Builder variant(Contig contig, Strand strand, Coordinates coordinates, String ref, String alt) {
-            requireLengthIfSymbolic(alt);
-            this.contig = Objects.requireNonNull(contig, "contig must not be null");
-            this.strand = Objects.requireNonNull(strand, "strand must not be null");
-            this.coordinates = coordinates;
-            this.ref = Objects.requireNonNull(ref);
-            this.alt = Objects.requireNonNull(alt);
-            this.changeLength = GenomicVariant.calculateChangeLength(ref, alt);
-            return this;
-        }
-
-        public Builder variant(Contig contig, Strand strand, Coordinates coordinates, String ref, String alt, int changeLength) {
-            this.contig = Objects.requireNonNull(contig, "contig must not be null");
-            this.strand = Objects.requireNonNull(strand, "strand must not be null");
-            this.coordinates = Objects.requireNonNull(coordinates, "coordinates must not be null");
-            this.ref = Objects.requireNonNull(ref);
-            this.alt = Objects.requireNonNull(alt);
-            this.changeLength = checkChangeLength(coordinates, changeLength, VariantType.parseType(ref, alt));
-            return this;
-        }
-
-        private int checkChangeLength(Coordinates coordinates, int changeLength, VariantType variantType) {
-            if (variantType.baseType() == VariantType.DEL && changeLength >= 0) {
-                throw new IllegalArgumentException("Illegal DEL changeLength:" + changeLength + ". Should be < 0 given coordinates " + changeCoordinates());
-            }
-            if (variantType.baseType() == VariantType.INS && changeLength <= 0) {
-                throw new IllegalArgumentException("Illegal INS changeLength:" + changeLength + ". Should be > 0 given coordinates " + changeCoordinates());
-            }
-            if (variantType.baseType() == VariantType.DUP && changeLength <= 0) {
-                throw new IllegalArgumentException("Illegal DUP!changeLength:" + changeLength + ". Should be > 0 given coordinates " + changeCoordinates());
-            }
-            if (!VariantType.isSymbolic(alt)) {
-                if (ref.length() != coordinates.length()) {
-                    throw new IllegalArgumentException("Ref allele length of " + ref.length() + " inconsistent with " + coordinates + " (length " + coordinates.length() + ") ref=" + ref + ", alt=" + alt);
-                }
-                int expectedChangeLength = alt.length() - ref.length();
-                if (changeLength != expectedChangeLength) {
-                    throw new IllegalArgumentException("Given changeLength of " + changeLength + " inconsistent with expected changeLength of " + expectedChangeLength + " for variant " + changeCoordinates());
-                }
-            }
-            return changeLength;
-        }
-
-        private String changeCoordinates() {
-            return contig.id() + ":" + coordinates.start() + "-" + coordinates.end() + " " + (ref.isEmpty() ? "-" : ref) + ">" + (alt.isEmpty() ? "-" : alt);
-        }
-
-        private static String requireLengthIfSymbolic(String alt) {
-            if (VariantType.isSymbolic(alt)) {
-                throw new IllegalArgumentException("Missing changeLength for symbolic alt allele " + alt);
-            }
-            return alt;
-        }
-
-        public Builder changeLength(int changeLength) {
-            this.changeLength = checkChangeLength(coordinates, changeLength, VariantType.parseType(ref, alt));
-            return this;
-        }
-
-        public Builder id(String id) {
-            this.id = Objects.requireNonNullElse(id, this.id);
-            return this;
-        }
-
-        public Builder mateId(String mateId) {
-            this.mateId = Objects.requireNonNullElse(mateId, this.mateId);
-            return this;
-        }
-
-        public Builder eventId(String eventId) {
-            this.eventId = Objects.requireNonNullElse(eventId, this.eventId);
-            return this;
-        }
-
-        public Builder asZeroBased() {
-            return withCoordinateSystem(CoordinateSystem.ZERO_BASED);
-        }
-
-        public Builder asOneBased() {
-            return withCoordinateSystem(CoordinateSystem.ONE_BASED);
-        }
-
-        public Builder withCoordinateSystem(CoordinateSystem coordinateSystem) {
-            this.coordinates = coordinates.withCoordinateSystem(coordinateSystem);
-            return this;
-        }
-
-        public Builder onPositiveStrand() {
-            return withStrand(Strand.POSITIVE);
-        }
-
-        public Builder onNegativeStrand() {
-            return withStrand(Strand.NEGATIVE);
-        }
-
-        public Builder withStrand(Strand strand) {
-            if (this.strand == strand) {
-                return this;
-            }
-            this.strand = strand;
-            coordinates = coordinates.invert(contig);
-            ref = NucleotideSeq.reverseComplement(ref);
-            alt = VariantType.isSymbolic(alt) ? alt : NucleotideSeq.reverseComplement(alt);
-            return this;
-        }
-
-        public GenomicVariant build() {
-            // should pos be null? 1 is a bit arbitrary.
-            if (coordinates.end() == 1 && changeLength == 0) {
-                coordinates = Coordinates.ofAllele(coordinates.coordinateSystem(), coordinates.start(), ref);
-                changeLength = calculateChangeLength(ref, alt);
-            }
-            return GenomicVariant.of(contig, id, strand, coordinates, ref, alt, changeLength, mateId, eventId);
-        }
-    }
 }

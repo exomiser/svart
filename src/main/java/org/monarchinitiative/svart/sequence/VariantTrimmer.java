@@ -1,8 +1,6 @@
 package org.monarchinitiative.svart.sequence;
 
-import org.monarchinitiative.svart.GenomicVariant;
-import org.monarchinitiative.svart.Strand;
-import org.monarchinitiative.svart.VariantType;
+import org.monarchinitiative.svart.*;
 
 import java.util.Objects;
 
@@ -122,26 +120,92 @@ public final class VariantTrimmer {
     }
 
     /**
-     * Trims the input {@link GenomicVariant} according to the type of trimmer this was called from. Symbolic, breakend
-     * and fully trimmed sequence variants will be returned as input. Trimmable variants will have a new trimmed instance
-     * returned.
+     * Trims the input {@link GenomicVariant} according to the type of trimmer this was called from. Fully trimmed
+     * variants will be returned as input. Trimmable variants will have a new trimmed instance returned. A
+     * {@link GenomicSymbolicVariant} is trimmed as described in {@link #trimVariant(GenomicSymbolicVariant)} and a
+     * {@link GenomicBreakendVariant} as described in {@link #trimVariant(GenomicBreakendVariant)}.
      *
      * @param genomicVariant The variant to trim.
      * @return A trimmed {@link GenomicVariant}, trimmed according to the type of {@link VariantTrimmer} this was called
      * on.
      */
     public GenomicVariant trimVariant(GenomicVariant genomicVariant) {
-        if (genomicVariant.isSymbolic() || genomicVariant.isBreakend()) {
-            return genomicVariant;
-        }
+        return switch (genomicVariant) {
+            case GenomicSequenceVariant sequenceVariant -> trimVariant(sequenceVariant);
+            case GenomicSymbolicVariant symbolicVariant -> trimVariant(symbolicVariant);
+            case GenomicBreakendVariant breakendVariant -> trimVariant(breakendVariant);
+        };
+    }
+
+    /**
+     * Trims the input {@link GenomicSequenceVariant} according to the shift direction and
+     * {@link BaseRetentionStrategy} of this trimmer. Bases common to the start and end of the ref and alt alleles are
+     * removed and the start and end of the variant are altered to match. When
+     * {@link BaseRetentionStrategy#RETAINING} a single common base is kept where an allele would otherwise be empty
+     * (e.g. {@code AA, AAT -> A, AT}) and when {@link BaseRetentionStrategy#REMOVING} all common bases are removed
+     * (e.g. {@code AA, AAT -> '', T}). A left-shift on the positive strand is a right-shift on the negative strand and
+     * vice versa, so trimming a variant gives the same result on either strand.
+     * <p>
+     * The id, contig, strand and coordinate system of the input are kept. If the alleles cannot be trimmed the input is
+     * returned.
+     *
+     * @param sequenceVariant The sequence variant to trim.
+     * @return A {@link GenomicSequenceVariant}, trimmed according to the shift direction and
+     * {@link BaseRetentionStrategy} of this trimmer.
+     */
+    public GenomicSequenceVariant trimVariant(GenomicSequenceVariant sequenceVariant) {
         // cache these here as these could be producing new strings from a CompactSequenceVariant
-        String ref = genomicVariant.ref();
-        String alt = genomicVariant.alt();
+        String ref = sequenceVariant.ref();
+        String alt = sequenceVariant.alt();
         if (canTrim(ref, alt)) {
-            VariantPosition trimmed = trimTrimmable(genomicVariant.strand(), genomicVariant.start(), ref, alt);
-            return GenomicVariant.of(genomicVariant.contig(), genomicVariant.id(), genomicVariant.strand(), genomicVariant.coordinateSystem(), trimmed.start(), trimmed.ref(), trimmed.alt());
+            VariantPosition trimmed = trimTrimmable(sequenceVariant.strand(), sequenceVariant.start(), ref, alt);
+            return GenomicSequenceVariant.of(sequenceVariant.contig(), sequenceVariant.id(), sequenceVariant.strand(), sequenceVariant.coordinateSystem(), trimmed.start(), trimmed.ref(), trimmed.alt());
         }
-        return genomicVariant;
+        return sequenceVariant;
+    }
+
+    /**
+     * Trims the input {@link GenomicSymbolicVariant} according to the {@link BaseRetentionStrategy} of this trimmer. The
+     * ref allele of a symbolic variant created from VCF is a padding base, located immediately before the variant on
+     * the positive strand, which is not changed by the variant. When {@link BaseRetentionStrategy#REMOVING} a new
+     * instance with an empty ref allele is returned, with the padding base removed from its coordinates. This is the
+     * first base of a variant on the positive strand and the last base of a variant on the negative strand, so
+     * trimming a variant gives the same result on either strand. The shift direction of this trimmer is not used. When
+     * {@link BaseRetentionStrategy#RETAINING}, or if the ref allele is already empty, the input is returned.
+     * <p>
+     * The coordinates of a zero-length variant do not include a padding base, so only its ref allele is removed.
+     *
+     * @param symbolicVariant The symbolic variant to trim.
+     * @return A {@link GenomicSymbolicVariant}, trimmed according to the {@link BaseRetentionStrategy} of this trimmer.
+     */
+    public GenomicSymbolicVariant trimVariant(GenomicSymbolicVariant symbolicVariant) {
+        if (baseRetentionStrategy != REMOVING || symbolicVariant.ref().isEmpty()) {
+            return symbolicVariant;
+        }
+        Coordinates coordinates = symbolicVariant.coordinates();
+        if (symbolicVariant.length() > 0) {
+            boolean positiveStrand = symbolicVariant.strand().isPositive();
+            coordinates = coordinates.extend(positiveStrand ? -1 : 0, positiveStrand ? 0 : -1);
+        }
+        return GenomicSymbolicVariant.of(symbolicVariant.contig(), symbolicVariant.id(), symbolicVariant.strand(), coordinates, "", symbolicVariant.alt(), symbolicVariant.changeLength());
+    }
+
+    /**
+     * Trims the input {@link GenomicBreakendVariant} according to the {@link BaseRetentionStrategy} of this trimmer. The
+     * ref allele of a breakend variant created from VCF is a padding base which is not changed by the variant, so when
+     * {@link BaseRetentionStrategy#REMOVING} a new instance with an empty ref allele is returned. The start and end of
+     * this are those of the left breakend, i.e. the zero-length position of the break. The breakends and the inserted
+     * sequence are not changed and the shift direction of this trimmer is not used. When
+     * {@link BaseRetentionStrategy#RETAINING}, or if the ref allele is already empty, the input is returned.
+     *
+     * @param breakendVariant The breakend variant to trim.
+     * @return A {@link GenomicBreakendVariant}, trimmed according to the {@link BaseRetentionStrategy} of this trimmer.
+     */
+    public GenomicBreakendVariant trimVariant(GenomicBreakendVariant breakendVariant) {
+        if (baseRetentionStrategy == REMOVING && !breakendVariant.ref().isEmpty()) {
+            return GenomicBreakendVariant.of(breakendVariant.eventId(), breakendVariant.left(), breakendVariant.right(), "", breakendVariant.alt());
+        }
+        return breakendVariant;
     }
 
     /**

@@ -11,11 +11,11 @@ Svart is a small library for representing genomic variants and regions. It attem
 - Different variant trimming strategies 
 
 The library provides a consistent API for creating, manipulating and comparing variation of different types by providing
-default implementations and extensible base classes and interfaces along with immutable default implementations which 
-developers can utilise to gain maximum utility from a minimum amount of code without having to address issues in
-bioinformatics which are a common source of duplicated code and frequently errors.
+interfaces along with immutable default implementations which developers can utilise to gain maximum utility from a
+minimum amount of code without having to address issues in bioinformatics which are a common source of duplicated code and
+frequently errors.
 
-The code is completely free of external dependencies.
+The code is completely free of external dependencies and requires Java 21 or later.
 
 Motivation
 ==
@@ -38,15 +38,15 @@ There is a (mostly) compositional hierarchy of data types:
 
 Contig
 -
-`Contig` -has_length-> `int`
+`Contig` -[has_length]-> `int`
 
-`Contig` -has_identifier-> `int`
+`Contig` -[has_identifier]-> `int`
 
-`Contig` -has_name-> `String`
+`Contig` -[has_name]-> `String`
 
 GenomicAssembly
 -
- `GenomicAssembly` -has_some-> `Contig`
+ `GenomicAssembly` -[has_some]-> `Contig`
 
 CoordinateSystem
 -
@@ -54,15 +54,15 @@ CoordinateSystem
 
 Coordinates
 -
- `Coordinates` -has_a-> `CoordinateSystem`
+ `Coordinates` -[has_a]-> `CoordinateSystem`
 
- `Coordinates` -has_start-> `int`
+ `Coordinates` -[has_start]-> `int`
 
- `Coordinates` -has_end-> `int`
+ `Coordinates` -[has_end]-> `int`
 
 Interval
 -
- `Interval` -has_some-> `Coordinates`
+ `Interval` -[has_some]-> `Coordinates`
 
 Strand
 -
@@ -70,35 +70,51 @@ Strand
 
 GenomicInterval
 -
- `GenomicInterval` -is_a-> `Interval`
+ `GenomicInterval` -[is_a]-> `Interval`
 
- `GenomicInterval` -has_a-> `Contig`
+ `GenomicInterval` -[has_a]-> `Contig`
 
- `GenomicInterval` -has_a-> `Strand`
+ `GenomicInterval` -[has_a]-> `Strand`
 
 GenomicRegion
 -
- `GenomicRegion` -is_a-> `GenomicInterval`
+ `GenomicRegion` -[is_a]-> `GenomicInterval`
 
- `GenomicRegion` -is-> `Transposable`
+ `GenomicRegion` -[is]-> `Transposable`
 
- `GenomicRegion` -is-> `Convertible`
+ `GenomicRegion` -[is]-> `Convertible`
 
 GenomicVariant
 -
- `GenomicVariant` -is_a-> `GenomicRegion`
+ `GenomicVariant` -[is_a]-> `GenomicRegion`
 
- `GenomicVariant` -has_a-> `VariantType`
+ `GenomicVariant` -[has_a]-> `VariantType`
+
+`GenomicVariant` is a `sealed` interface, so a variant is always exactly one of these three kinds:
+
+GenomicSequenceVariant
+-
+ `GenomicSequenceVariant` -[is_a]-> `GenomicVariant`
+
+GenomicSymbolicVariant
+-
+ `GenomicSymbolicVariant` -[is_a]-> `GenomicVariant`
 
 GenomicBreakendVariant
 -
- `GenomicBreakendVariant` -is_a-> `GenomicVariant`
+ `GenomicBreakendVariant` -[is_a]-> `GenomicVariant`
 
- `GenomicBreakendVariant` -has_left-> `GenomicBreakend`
+ `GenomicBreakendVariant` -[has_left]-> `GenomicBreakend`
 
- `GenomicBreakendVariant` -has_right-> `GenomicBreakend`
+ `GenomicBreakendVariant` -[has_right]-> `GenomicBreakend`
 
- `GenomicBreakend` -is_a-> `GenomicRegion`
+ `GenomicBreakend` -[is_a]-> `GenomicRegion`
+
+GenomicVariantWrapper
+-
+ `GenomicVariantWrapper` -[is_a]-> `GenomicRegion`
+
+ `GenomicVariantWrapper` -[has_a]-> `GenomicVariant`
 
 
 With this model, it is possible to express variation, using zero or one-based coordinates on a strand of a chromosome, for a 
@@ -109,7 +125,7 @@ region can be placed on a contig and will validate the input sequence to conform
 
 With the v2.0 API a new interface `GenomicInterval` has been added as the parent to `GenomicRegion`. The `GenomicInterval`
 is not a generic type to ease implementation by other classes and in particular it omits the `Convertible` and `Transposable` traits
-whilst implementing helper methods such as `overlapsWith(GenomicInterval other)` or `startOnStrandWithCoordinateSystem()`.
+whilst implementing helper methods such as `overlaps(GenomicInterval other)` or `startOnStrandWithCoordinateSystem()`.
 Consequently, for developers wondering which interface to implement, in general they should decide based on whether their
 class will benefit from being `Convertible` or `Transposable`. Methods accepting a `GenomicX` should therefore prefer 
 the `GenomicInterval` type for the widest utility.
@@ -124,7 +140,7 @@ Chromosome 10 (CM000672.1): 123,237,848-123,353,481 reverse strand. (1-based, po
 Chromosome 10 (CM000672.2): 121,478,332-121,598,458 reverse strand. (1-based, positive strand coordinates for the FGFR2 gene on GRCh38)
 ```
 The code below shows how to create a `GenomicAssembly`, create a `GenomicRegion` to represent the region of chromosome
-10 to which the longest transcript expressing the FGFR2 can be aligned. We then create a `Variant` object representing a
+10 to which the longest transcript expressing the FGFR2 can be aligned. We then create a `GenomicVariant` object representing a
 SNV and check to see if this is located within the gene. FGFR2 is located on the negative strand, whereas variants from 
 VCF are reported on the positive strand, so at first sight it might not appear that the variant is contained within the
 gene. 
@@ -157,8 +173,36 @@ class SnpAndGeneTest {
 ```
 
 In the above example the default implementations provided by the library were used. These are immutable classes which 
-can be used compositionally. Alternatively, for users requiring extra functionality on top of the default implementations
-there are several `Base` classes which can be extended - `BaseGenomicRegion`, `BaseVariant` and `BaseBreakendVariant`.
+can be used compositionally.
+
+Adding your own data
+==
+To define your own type of region, such as a gene or an exon, implement `GenomicInterval` or `GenomicRegion` directly. A
+`record` is usually all that is needed. The `BaseGenomicRegion` class is deprecated and will be removed.
+
+`GenomicVariant` is sealed, so it can't be implemented outside svart. To add data to a variant, hold one using the
+`GenomicVariantWrapper` interface. This needs two methods: one returning the variant and one creating a new instance of
+your type with a different variant.
+
+```java
+record AnnotatedVariant(GenomicVariant genomicVariant, String geneSymbol) implements GenomicVariantWrapper<AnnotatedVariant> {
+    @Override
+    public AnnotatedVariant withGenomicVariant(GenomicVariant genomicVariant) {
+        return new AnnotatedVariant(genomicVariant, geneSymbol);
+    }
+}
+```
+
+The wrapper provides the variant's methods, such as `start()`, `ref()` and `variantType()`, and changing the strand or
+coordinate system returns your own type with its data intact:
+
+```java
+AnnotatedVariant annotated = new AnnotatedVariant(snv, "FGFR2");
+AnnotatedVariant onNegativeStrand = annotated.toNegativeStrand();
+```
+
+A wrapper is a `GenomicRegion`, so it can be compared with other regions, but it is not a `GenomicVariant`. Use
+`genomicVariant()` to pass the variant to methods which require one.
 
 Representing variants - VCF
 ==
@@ -168,21 +212,45 @@ In VCF precise variants of known sequence (_sequence_ variants) described using 
 _symbolic_ variants where the ALT field denotes the type in angle brackets e.g. `<INS>` for an
 insertion along with a change length and end (the SVLEN and END fields in the INFO column). 
 
-Internally Svart treats both the _sequence_ and _symbolic_ types in the same way modelling them as `GenomicRegion` so 
-that all variants have a start and end (like BED), but also have a `VariantType` a `refLength` and a `changeLength` derived
-from the REF/ALT sequences and END if available. The `GenomicVariant` interface contains static factory methods to help users
-easily create variants, requiring them to consider important, but often implicit values for the `Strand` and `CoordinateSystem`
-with which a variant is described.
+Svart represents these as `GenomicSequenceVariant` and `GenomicSymbolicVariant`. Both are a `GenomicRegion` so that all 
+variants have a start and end (like BED), but also have a `VariantType` and a `changeLength`. For _sequence_ variants the end
+and `changeLength` are derived from the REF and ALT alleles, whereas for _symbolic_ variants these need to be provided. The 
+`GenomicVariant.of` static factory methods will create the correct kind of variant for the alleles provided, requiring users
+to consider important, but often implicit values for the `Strand` and `CoordinateSystem` with which a variant is described.
+
+As `GenomicVariant` is sealed, a `switch` can handle each kind of variant without needing a default case:
+
+```java
+String description = switch (variant) {
+    case GenomicSequenceVariant seq -> seq.ref() + ">" + seq.alt();
+    case GenomicSymbolicVariant sym -> sym.alt() + " changeLength=" + sym.changeLength();
+    case GenomicBreakendVariant bnd -> bnd.left().contigName() + " joined to " + bnd.right().contigName();
+};
+```
 
 _Sequence_ and _symbolic_ variants are always intra-chromosomal changes (i.e. on the same chromosome/contig) whereas
 _breakend_ variants are somewhat anomalous as they describe the way one or two _different_ chromosomes are broken and 
 re-arranged. These are handled by the `GenomicBreakendVariant` which is composed of a left and right `GenomicBreakend` derived from a
-single VCF record (line). The full re-arrangement requires assembling the `GenomicBreakend`s together by matching their `id` 
-with another `GenomicBreakend.mateId`. The VCF representation of breakends is quite esoteric and relies on a pattern in the
+single VCF record (line). The full re-arrangement requires assembling the `GenomicBreakendVariant`s together by matching the
+`mateId` of one with the `id` of another. The VCF representation of breakends is quite esoteric and relies on a pattern in the
 `ALT` column of a record to indicate the strand, chromosome, location and orientation of a mate end relative to the `REF`
 position of the record e.g. `C[ctg2:5[` indicates `ctg2` position `5` (fully-closed coordinates) on the positive strand
-is to the right of the reference allele `C` also on the positive strand. Svart provides a `VcfBreakendResolver` to 
-handle the parsing and conversion of these into `GenomicBreakendVariant` instances. 
+is to the right of the reference allele `C` also on the positive strand. 
+
+Use `VcfConverter.convertBreakend` to parse these into `GenomicBreakendVariant` instances. This needs a `GenomicAssembly` to
+find the contig of the mate, so `GenomicVariant.of` and `VcfConverter.convertSymbolic` will throw an exception if given a
+breakend `ALT` allele. The `VcfBreakendFormatter` will convert a `GenomicBreakendVariant` back to its VCF `POS`, `REF` and
+`ALT` values.
+
+As with the other `VcfConverter` methods, the `VariantTrimmer` given to the converter controls what happens to the VCF
+`REF` base, which for a breakend is a padding base. A trimmer `retainingCommonBase()` keeps it, so the original `REF` and
+`ALT` can be written back. A trimmer `removingCommonBase()` gives a `GenomicBreakendVariant` with an empty `ref`, located
+at the zero-length position of the break. The original `REF` base then cannot be recovered without a reference sequence,
+so the `VcfBreakendFormatter` will use an `N` in its place.
+
+The exceptions are the symbolic `<BND>` and `<TRA>` alleles. These don't describe the mate, so they are represented as a
+`GenomicSymbolicVariant`. Note that `isBreakend()` returns `true` for these too, so check for a `GenomicBreakendVariant`
+before using the `left()` and `right()` breakends.
 
 While svart is heavily influenced by VCF it does not provide a parser for VCF as this is better handled by the HTSJDK,
 however much of the terminology and data is very close, for example the `ConfidenceInterval` class is used in conjunction
@@ -211,7 +279,7 @@ class ConvertVcfTest {
 
         // breakend variants
         // 1	12345	bnd_U	C	C[2:321682[	6	PASS	SVTYPE=BND;MATEID=bnd_V;EVENT=tra2
-        GenomicVariant bnd = vcfConverter.convertBreakend(vcfConverter.parseContig("chr1"), "bnd_U", 12345, "C", "C[2:321682[", "bnd_V", "tra2");
+        GenomicBreakendVariant bnd = vcfConverter.convertBreakend(vcfConverter.parseContig("chr1"), "bnd_U", 12345, "C", "C[2:321682[", "bnd_V", "tra2");
 
         GenomicBreakend left = GenomicBreakend.of(chr1, "bnd_U", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 12346, 12345);
         GenomicBreakend right = GenomicBreakend.of(chr2, "bnd_V", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 321682, 321681);

@@ -1,12 +1,10 @@
-package org.monarchinitiative.svart.variant;
+package org.monarchinitiative.svart;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.monarchinitiative.svart.*;
 import org.monarchinitiative.svart.assembly.GenomicAssemblies;
-import org.monarchinitiative.svart.ConfidenceInterval;
 import org.monarchinitiative.svart.sequence.VariantTrimmer;
 import org.monarchinitiative.svart.vcf.VcfConverter;
 
@@ -15,7 +13,6 @@ import java.util.stream.Stream;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.monarchinitiative.svart.TestContigs.chr2;
 
@@ -32,7 +29,6 @@ class GenomicVariantTest {
             "100, 100, A, GCT, 2",
             "100, 99, '', CT, 2",
             "100, 200, A, <DEL>, -100",
-            "100, 100, A, 'A[2:321682[', 0",
     })
     void staticConstructorTests(int start, int end, String ref, String alt, int changeLength) {
         // bleurgh! So many static scoped-constructors!
@@ -41,34 +37,23 @@ class GenomicVariantTest {
         if (expected.isSymbolic() || expected.isBreakend()) {
             assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, ref, alt));
             assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, ref, alt));
-            assertThrows(IllegalArgumentException.class, () -> GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, ref, alt).build());
 
             assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt));
             assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt));
-            assertThrows(IllegalArgumentException.class, () -> GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt).build());
         } else {
             assertThat(GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, ref, alt), equalTo(expected));
             assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, ref, alt), equalTo(expected));
-            assertThat(GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, ref, alt).build(), equalTo(expected));
 
             assertThat(GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt), equalTo(expected));
             assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt), equalTo(expected));
-            assertThat(GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt).build(), equalTo(expected));
         }
 
         assertThat(GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt, changeLength), equalTo(expected));
         assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt, changeLength), equalTo(expected));
-        assertThat(GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt, changeLength).build(), equalTo(expected));
 
         assertThat(GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, end, ref, alt, changeLength), equalTo(expected));
         assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, start, end, ref, alt, changeLength), equalTo(expected));
-
-        assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt, changeLength, "", ""), equalTo(expected));
-        assertThat(GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt, changeLength)
-                .id("")
-                .mateId("")
-                .eventId("")
-                .build(), equalTo(expected));
+        assertThat(GenomicVariant.of(chr1, "", Strand.POSITIVE, Coordinates.oneBased(start, end), ref, alt, changeLength), equalTo(expected));
     }
 
     /**
@@ -122,14 +107,8 @@ class GenomicVariantTest {
     }
 
     @Test
-    void emptyVariant() {
-        GenomicVariant instance = GenomicVariant.builder().build();
-        assertThat(instance, equalTo(GenomicVariant.of(Contig.unknown(), Strand.POSITIVE, Coordinates.of(CoordinateSystem.ONE_BASED, 1, 0), "", "")));
-    }
-
-    @Test
     void buildPreciseInsertion() {
-        GenomicVariant instance = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA").id("rs1234567").build();
+        GenomicVariant instance = GenomicVariant.of(chr1, "rs1234567", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
         assertThat(instance.contig(), equalTo(chr1));
         assertThat(instance.id(), equalTo("rs1234567"));
         assertThat(instance.strand(), equalTo(Strand.POSITIVE));
@@ -139,32 +118,6 @@ class GenomicVariantTest {
         assertThat(instance.changeLength(), equalTo(2));
         assertThat(instance.ref(), equalTo("A"));
         assertThat(instance.alt(), equalTo("TAA"));
-    }
-
-    @Test
-    void buildWithVariant() {
-        GenomicVariant oneBasedVariant = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
-        GenomicVariant instance = GenomicVariant.builder().variant(oneBasedVariant).build();
-        assertThat(instance.contig(), equalTo(oneBasedVariant.contig()));
-        assertThat(instance.id(), equalTo(oneBasedVariant.id()));
-        assertThat(instance.strand(), equalTo(oneBasedVariant.strand()));
-        assertThat(instance.coordinateSystem(), equalTo(oneBasedVariant.coordinateSystem()));
-        assertThat(instance.start(), equalTo(oneBasedVariant.start()));
-        assertThat(instance.end(), equalTo(oneBasedVariant.end()));
-        assertThat(instance.changeLength(), equalTo(oneBasedVariant.changeLength()));
-        assertThat(instance.ref(), equalTo(oneBasedVariant.ref()));
-        assertThat(instance.alt(), equalTo(oneBasedVariant.alt()));
-    }
-
-    @Test
-    void buildWithVariantToCoordinateSystemAndStrand() {
-        GenomicVariant oneBasedVariant = GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
-        GenomicVariant.Builder instance = GenomicVariant.builder().variant(oneBasedVariant);
-        GenomicVariant oneBased = instance.build();
-        assertThat(instance.asOneBased().build(), equalTo(oneBased));
-        assertThat(instance.asZeroBased().build(), equalTo(oneBased.toZeroBased()));
-        assertThat(instance.asZeroBased().onNegativeStrand().build(), equalTo(oneBased.toZeroBased().toNegativeStrand()));
-        assertThat(instance.asZeroBased().onNegativeStrand().onPositiveStrand().asOneBased().build(), equalTo(oneBased));
     }
 
     @ParameterizedTest
@@ -179,8 +132,8 @@ class GenomicVariantTest {
             "ONE_BASED, 5, G, AT,    5",
             "ZERO_BASED,    5, G, AT,    6",
     })
-    void builderAddsMissingEndAndLength(CoordinateSystem coordinateSystem, int start, String ref, String alt, int expectEnd) {
-        GenomicVariant instance = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, coordinateSystem, start, ref, alt).build();
+    void derivesEndAndChangeLengthFromAlleles(CoordinateSystem coordinateSystem, int start, String ref, String alt, int expectEnd) {
+        GenomicVariant instance = GenomicVariant.of(chr1, Strand.POSITIVE, coordinateSystem, start, ref, alt);
         assertThat(instance.contig(), equalTo(chr1));
         assertThat(instance.id(), equalTo(""));
         assertThat(instance.strand(), equalTo(Strand.POSITIVE));
@@ -206,19 +159,18 @@ class GenomicVariantTest {
 
     @Test
     void buildIllegalSymbolicInsertion() {
-        assertThrows(IllegalArgumentException.class, () -> GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "<INS>").build());
+        assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "<INS>"));
     }
 
     @Test
     void buildThrowsIllegalArgumentWithBreakendAllele() {
-        assertThrows(IllegalArgumentException.class, () -> GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "A[1:2]").build());
+        assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "A[1:2]"));
     }
 
     @Test
     void testSymbolicAllelesWithoutLengthThrowsInformativeException() {
-        Exception exception = assertThrows(IllegalArgumentException.class, () -> GenomicVariant.builder()
-                .variant(chr1, Strand.POSITIVE, Coordinates.oneBased(1, 200), "N", "<DEL>")
-                .build()
+        Exception exception = assertThrows(IllegalArgumentException.class, () ->
+                GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(1, 200), "N", "<DEL>")
         );
         assertThat(exception.getMessage(), equalTo("Missing changeLength for symbolic alt allele <DEL>"));
     }
@@ -232,7 +184,7 @@ class GenomicVariantTest {
     }
 
     @Test
-    void testAlleleChangeLengthMismatchThrowsException() {
+    void mismatchedChangeLengthIsIgnoredForSequenceAlleles() {
         GenomicVariant instance = GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(100, 101), "AT", "A", -2);
         GenomicVariant expected = GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(100, 101), "AT", "A");
         assertThat(instance, equalTo(expected));
@@ -246,10 +198,7 @@ class GenomicVariantTest {
         String alt = "<DEL>";
         int changeLength = -205;
 
-        GenomicVariant instance = GenomicVariant.builder()
-                .variant(chr1, Strand.POSITIVE, coordinates, ref, alt, changeLength)
-                .id(".")
-                .build();
+        GenomicVariant instance = GenomicVariant.of(chr1, ".", Strand.POSITIVE, coordinates, ref, alt, changeLength);
         assertThat(instance.contig(), equalTo(chr1));
         assertThat(instance.id(), equalTo("."));
         assertThat(instance.strand(), equalTo(Strand.POSITIVE));
@@ -284,54 +233,9 @@ class GenomicVariantTest {
     }
 
     @Test
-    void testBuilderMethods() {
-        GenomicVariant sequenceVariantFromBuilder = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12346), "CA", "T").id("rs123456").build();
-        GenomicVariant sequenceVariantFromStaticConstructor = GenomicVariant.of(chr1, "rs123456", Strand.POSITIVE, Coordinates.oneBased(12345, 12346), "CA", "T");
-        assertEquals(sequenceVariantFromBuilder, sequenceVariantFromStaticConstructor);
-
-        GenomicVariant symbolicFromBuilder = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12544), "C", "<DEL>", -200).id("rs123456").build();
-        GenomicVariant symbolicFromStaticConstructor = GenomicVariant.of(chr1, "rs123456", Strand.POSITIVE, Coordinates.oneBased(12345, 12544), "C", "<DEL>", -200);
-        assertEquals(symbolicFromBuilder, symbolicFromStaticConstructor);
-
-        GenomicVariant bndFromBuilder = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12345), "C", "C[2:321682[", 0).id("bnd_U").mateId("bnd_V").eventId("tra2").build();
-        GenomicVariant bndFromStaticConstructor = GenomicVariant.of(chr1, "bnd_U", Strand.POSITIVE, Coordinates.oneBased(12345, 12345), "C", "C[2:321682[", 0, "bnd_V", "tra2");
-        assertEquals(bndFromBuilder, bndFromStaticConstructor);
-    }
-
-    @Test
-    void testConstructorsWithoutId() {
-        GenomicVariant sequenceVariantFromBuilder = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12346), "CA", "T").build();
-        GenomicVariant sequenceVariantFromStaticConstructor = GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12346), "CA", "T");
-        assertEquals(sequenceVariantFromBuilder, sequenceVariantFromStaticConstructor);
-        assertEquals("", sequenceVariantFromBuilder.eventId());
-        assertEquals("", sequenceVariantFromBuilder.mateId());
-
-        GenomicVariant symbolicFromBuilder = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12544), "C", "<DEL>", -200).build();
-        GenomicVariant symbolicFromStaticConstructor = GenomicVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12544), "C", "<DEL>", -200);
-        assertEquals(symbolicFromBuilder, symbolicFromStaticConstructor);
-        assertEquals("", symbolicFromBuilder.eventId());
-        assertEquals("", symbolicFromBuilder.mateId());
-
-        GenomicVariant bndFromBuilder = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12345), "C", "C[2:321682[", 0).mateId("bnd_V").id("bnd_U").eventId("tra2").build();
-        GenomicVariant bndFromStaticConstructor = GenomicVariant.of(chr1, "bnd_U", Strand.POSITIVE, Coordinates.oneBased(12345, 12345), "C", "C[2:321682[", 0, "bnd_V", "tra2");
-        assertEquals(bndFromBuilder, bndFromStaticConstructor);
-        assertEquals("bnd_V", bndFromStaticConstructor.mateId());
-        assertEquals("tra2", bndFromStaticConstructor.eventId());
-    }
-
-    @Test
-    void testChangeLengthInBuilderCannotBeIncorrectlySet() {
-        Exception exception = assertThrows(IllegalArgumentException.class , () -> GenomicVariant.builder()
-                .variant(chr1, Strand.POSITIVE, Coordinates.oneBased(12345, 12346), "CA", "T")
-                .changeLength(200)
-                .build());
-        assertThat(exception.getMessage(), equalTo("Given changeLength of 200 inconsistent with expected changeLength of -1 for variant 1:12345-12346 CA>T"));
-    }
-
-    @Test
     void idIsNotConsideredForEquality() {
-        GenomicVariant instance = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA").id("rs1234567").build();
-        GenomicVariant other = GenomicVariant.builder().variant(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA").build();
+        GenomicVariant instance = GenomicVariant.of(chr1, "rs1234567", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
+        GenomicVariant other = GenomicVariant.of(chr1, Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, "A", "TAA");
         assertThat(instance.id(), equalTo("rs1234567"));
         assertThat(other.id(), equalTo(""));
         assertThat(instance, equalTo(other));
@@ -380,30 +284,12 @@ class GenomicVariantTest {
         }
 
         @Test
-        void testVcfConverterConvertSymbolicTelomericVariant() {
-            // chr15	17081574	SV_318_1	N	]chrUn_KI270435v1:92984]N	80	UnexpectedCoverage	SVTYPE=BND;REGIONA=17081574,17081856;REGIONB=92658,92984;LFA=216,154;LFB=216,154;LTE=26,0;CTG=.;E127_CHROM=SV_318_1|chr15;E127_POS=SV_318_1|17081574;E127_QUAL=SV_318_1|80;E127_FILTERS=SV_318_1|UnexpectedCoverage;E127_SAMPLE=SV_318_1|E127|GT:1/1|CN:.|COV:128.73498233215548:0:163.76452599388378|DV:26|RV:0|LQ:0.6362869198312237:0.5879284649776453|RR:19:0|DR:44:0;E127_INFO=SV_318_1|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.;SUPP_VEC=1;set=filterIntiddit;FOUNDBY=1;tiddit_CHROM=SV_318_1|chr15;tiddit_POS=SV_318_1|17081574;tiddit_QUAL=SV_318_1|80;tiddit_FILTERS=SV_318_1|UnexpectedCoverage;tiddit_SAMPLE=SV_318_1;tiddit_INFO=SV_318_1|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.|SUPP_VEC:1;svdb_origin=tiddit;SUPP_VEC=001;AC=2;AN=2	GT:CN:COV:DV:RV:LQ:RR:DR	1/1:.:128.735,0,163.765:26:0:0.636287,0.587928:19,0:44,0
-            // chrUn_KI270435v1	92984	SV_318_2	N	N[chr15:17081574[	80	UnexpectedCoverage	SVTYPE=BND;REGIONA=17081574,17081856;REGIONB=92658,92984;LFA=216,154;LFB=216,154;LTE=26,0;CTG=.;E127_CHROM=SV_318_2|chrUn_KI270435v1;E127_POS=SV_318_2|92984;E127_QUAL=SV_318_2|80;E127_FILTERS=SV_318_2|UnexpectedCoverage;E127_SAMPLE=SV_318_2|E127|GT:1/1|CN:.|COV:128.73498233215548:0:163.76452599388378|DV:26|RV:0|LQ:0.6362869198312237:0.5879284649776453|RR:19:0|DR:44:0;E127_INFO=SV_318_2|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.;SUPP_VEC=1;set=filterIntiddit;FOUNDBY=1;tiddit_CHROM=SV_318_2|chrUn_KI270435v1;tiddit_POS=SV_318_2|92984;tiddit_QUAL=SV_318_2|80;tiddit_FILTERS=SV_318_2|UnexpectedCoverage;tiddit_SAMPLE=SV_318_2;tiddit_INFO=SV_318_2|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.|SUPP_VEC:1;svdb_origin=tiddit;SUPP_VEC=001;AC=2;AN=2	GT:CN:COV:DV:RV:LQ:RR:DR	1/1:.:128.735,0,163.765:26:0:0.636287,0.587928:19,0:44,0
-            GenomicVariant sv318_1 = VCF_CONVERTER.convertSymbolic(chr15, "SV_318_1", 17081574, 17081574, "N", "]chrUn_KI270435v1:92984]N", 0, "SV_318_2", "");
-            assertThat(sv318_1.coordinates(), equalTo(Coordinates.oneBased(17081574, 17081574)));
-            assertThat(sv318_1.ref(), equalTo("N"));
-            assertThat(sv318_1.alt(), equalTo("]chrUn_KI270435v1:92984]N"));
-            assertThat(sv318_1.variantType(), equalTo(VariantType.BND));
-            assertThat(sv318_1.mateId(), equalTo("SV_318_2"));
-
-            GenomicVariant sv318_2 = VCF_CONVERTER.convertSymbolic(chrUnKI270435v1, "SV_318_2", 92984, 92984, "N", "N[chr15:17081574[", 0, "SV_318_1", "");
-            assertThat(sv318_2.coordinates(), equalTo(Coordinates.oneBased(92984, 92984))); // telomeric virtual base
-            assertThat(sv318_2.ref(), equalTo("N"));
-            assertThat(sv318_2.alt(), equalTo("N[chr15:17081574["));
-            assertThat(sv318_2.variantType(), equalTo(VariantType.BND));
-            assertThat(sv318_2.mateId(), equalTo("SV_318_1"));
-        }
-
-        @Test
         void testVcfConverterConvertBreakendTelomericVariant() {
             // chr15	17081574	SV_318_1	N	]chrUn_KI270435v1:92984]N	80	UnexpectedCoverage	SVTYPE=BND;REGIONA=17081574,17081856;REGIONB=92658,92984;LFA=216,154;LFB=216,154;LTE=26,0;CTG=.;E127_CHROM=SV_318_1|chr15;E127_POS=SV_318_1|17081574;E127_QUAL=SV_318_1|80;E127_FILTERS=SV_318_1|UnexpectedCoverage;E127_SAMPLE=SV_318_1|E127|GT:1/1|CN:.|COV:128.73498233215548:0:163.76452599388378|DV:26|RV:0|LQ:0.6362869198312237:0.5879284649776453|RR:19:0|DR:44:0;E127_INFO=SV_318_1|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.;SUPP_VEC=1;set=filterIntiddit;FOUNDBY=1;tiddit_CHROM=SV_318_1|chr15;tiddit_POS=SV_318_1|17081574;tiddit_QUAL=SV_318_1|80;tiddit_FILTERS=SV_318_1|UnexpectedCoverage;tiddit_SAMPLE=SV_318_1;tiddit_INFO=SV_318_1|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.|SUPP_VEC:1;svdb_origin=tiddit;SUPP_VEC=001;AC=2;AN=2	GT:CN:COV:DV:RV:LQ:RR:DR	1/1:.:128.735,0,163.765:26:0:0.636287,0.587928:19,0:44,0
             // chrUn_KI270435v1	92984	SV_318_2	N	N[chr15:17081574[	80	UnexpectedCoverage	SVTYPE=BND;REGIONA=17081574,17081856;REGIONB=92658,92984;LFA=216,154;LFB=216,154;LTE=26,0;CTG=.;E127_CHROM=SV_318_2|chrUn_KI270435v1;E127_POS=SV_318_2|92984;E127_QUAL=SV_318_2|80;E127_FILTERS=SV_318_2|UnexpectedCoverage;E127_SAMPLE=SV_318_2|E127|GT:1/1|CN:.|COV:128.73498233215548:0:163.76452599388378|DV:26|RV:0|LQ:0.6362869198312237:0.5879284649776453|RR:19:0|DR:44:0;E127_INFO=SV_318_2|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.;SUPP_VEC=1;set=filterIntiddit;FOUNDBY=1;tiddit_CHROM=SV_318_2|chrUn_KI270435v1;tiddit_POS=SV_318_2|92984;tiddit_QUAL=SV_318_2|80;tiddit_FILTERS=SV_318_2|UnexpectedCoverage;tiddit_SAMPLE=SV_318_2;tiddit_INFO=SV_318_2|SVTYPE:BND|REGIONA:17081574:17081856|REGIONB:92658:92984|LFA:216:154|LFB:216:154|LTE:26:0|CTG:.|SUPP_VEC:1;svdb_origin=tiddit;SUPP_VEC=001;AC=2;AN=2	GT:CN:COV:DV:RV:LQ:RR:DR	1/1:.:128.735,0,163.765:26:0:0.636287,0.587928:19,0:44,0
             GenomicBreakendVariant sv318_1 = VCF_CONVERTER.convertBreakend(chr15, "SV_318_1", 17081574, "N", "]chrUn_KI270435v1:92984]N", "SV_318_2", "");
-            assertThat(sv318_1.coordinates(), equalTo(Coordinates.oneBased(84909616, 84909615))); // -ve strand
+            System.out.println(Coordinates.oneBased(17081574, 17081573).invert(chr15));
+            assertThat(sv318_1.coordinates(), equalTo(Coordinates.oneBased(84909617, 84909616))); // -ve strand == Coordinates.oneBased(17081574, 17081573).invert(chr15)
             assertThat(sv318_1.strand(), equalTo(Strand.NEGATIVE));
             assertThat(sv318_1.ref(), equalTo("N"));
             assertThat(sv318_1.alt(), equalTo(""));

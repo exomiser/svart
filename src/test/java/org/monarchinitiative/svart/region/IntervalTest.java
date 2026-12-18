@@ -74,7 +74,7 @@ class IntervalTest {
         Interval region = BasicInterval.of(coordinateSystem, start, end);
         Interval query = BasicInterval.of(queryCoordinateSystem, queryStart, queryEnd);
 
-        assertThat(region.overlapsWith(query), equalTo(expected));
+        assertThat(region.overlaps(query), equalTo(expected));
     }
 
 

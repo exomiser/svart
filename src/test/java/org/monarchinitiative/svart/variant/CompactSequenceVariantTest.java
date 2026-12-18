@@ -11,6 +11,7 @@ import org.monarchinitiative.svart.assembly.GenomicAssembly;
 import org.monarchinitiative.svart.CoordinateSystem;
 import org.monarchinitiative.svart.Coordinates;
 import org.monarchinitiative.svart.Strand;
+import org.monarchinitiative.svart.coordinates.PreciseCoordinates;
 import org.monarchinitiative.svart.sequence.NucleotideSeq;
 import org.openjdk.jol.info.ClassLayout;
 
@@ -134,6 +135,7 @@ class CompactSequenceVariantTest {
     }
 
     @Disabled("Just checking object sizes - not a test")
+    // Run with -Djol.magicFieldOffset=true
     @Test
     void objectSize() {
         Coordinates coordinates = Coordinates.of(CoordinateSystem.ONE_BASED, 12345, 12345);
@@ -164,6 +166,19 @@ class CompactSequenceVariantTest {
         printClassLayout(new byte[]{71, 84, 71, 67, 84, 65, 71, 84, 71, 67, 67});
         printClassLayout(new ComposedGenomicVariant(compact));
         printClassLayout(new SequenceGenomicVariant(contig, "", Strand.POSITIVE, coordinates, "A", "T"));
+
+        record SimpleCoordinates(int start, int end){}
+        record ImpreciseCoordinates(int start, int end, int bounds){}
+        record ShortConfidenceInterval(short lowerBound, short upperBound){}
+        record MaskedConfidenceInterval(int bounds){}
+        printClassLayout(ConfidenceInterval.precise());
+        printClassLayout(new SimpleCoordinates(0, 0));
+        printClassLayout(new ShortConfidenceInterval((short) 0, (short) 0));
+        printClassLayout(new MaskedConfidenceInterval(0));
+        printClassLayout(new ImpreciseCoordinates(0, 0, 0));
+        printClassLayout(Coordinates.oneBased(1, 2));
+        printClassLayout(PreciseCoordinates.of(CoordinateSystem.oneBased(), 1, 2));
+        printClassLayout(Coordinates.zeroBased(1, 2));
     }
 
     static record ComposedGenomicVariant(GenomicVariant genomicVariant) {

@@ -80,24 +80,17 @@ public final class VcfBreakendResolver {
             String.format("^(?<head>[%s]*)(?<left>[\\[\\]])(?<contig>[\\w._<>]+):(?<pos>\\d+)(?<right>[\\[\\]])(?<tail>[%s]*)$",
                     IUPAC_BASES, IUPAC_BASES));
 
+    /**
+     * Any single breakend alt record must match this pattern (e.g. `G.`, `.G`, `GACT.` or `.ACTG`). The `head` group
+     * captures the bases before a trailing `.` and the `tail` group captures the bases after a leading `.`.
+     */
+    private static final Pattern SINGLE_BND_ALT_PATTERN = Pattern.compile(
+            String.format("^(?:(?<head>[%s]+)\\.|\\.(?<tail>[%s]+))$", IUPAC_BASES, IUPAC_BASES));
+
     private final GenomicAssembly genomicAssembly;
 
     public VcfBreakendResolver(GenomicAssembly genomicAssembly) {
         this.genomicAssembly = genomicAssembly;
-    }
-
-    public GenomicBreakendVariant resolveBreakend(GenomicVariant variant) {
-        if (!VariantType.isBreakend(variant.alt())) {
-            throw new IllegalArgumentException("Unable to resolve non-breakend variant!");
-        }
-        return resolve(variant.eventId(), variant.id(), variant.mateId(),
-                variant.contig(),
-                variant.startOnStrandWithCoordinateSystem(VCF_STRAND, VCF_COORDINATE_SYSTEM),
-                variant.startConfidenceInterval(),
-                variant.startConfidenceInterval(),
-                variant.ref(),
-                variant.alt()
-        );
     }
 
     public GenomicBreakendVariant resolve(String eventId, String id, String mateId, Contig contig, int position, String ref, String alt) {
@@ -105,6 +98,9 @@ public final class VcfBreakendResolver {
     }
 
     public GenomicBreakendVariant resolve(String eventId, String id, String mateId, Contig contig, int position, ConfidenceInterval ciPos, ConfidenceInterval ciEnd, String ref, String alt) {
+        if (!VariantType.isBreakend(alt)) {
+            throw new IllegalArgumentException("Unable to resolve non-breakend variant!");
+        }
         if (ref.length() > 1) {
             throw new IllegalArgumentException("Invalid breakend! Ref allele '" + ref + "' must be single base");
         }
@@ -112,7 +108,8 @@ public final class VcfBreakendResolver {
         GenomicBreakend right;
         Strand leftStrand;
         String insertedSeq;
-        Matcher altMatcher = BND_ALT_PATTERN.matcher(alt);
+        Matcher altMatcher = BND_ALT_PATTERN.matcher(replaceTelomericBase(contig, position, ref, alt));
+        Matcher singleAltMatcher = SINGLE_BND_ALT_PATTERN.matcher(alt);
         if (altMatcher.matches()) {
             String head = altMatcher.group("head");
             String tail = altMatcher.group("tail");
@@ -121,31 +118,56 @@ public final class VcfBreakendResolver {
             }
             Strand rightStrand = determineRightStrand(alt, altMatcher.group("left"), altMatcher.group("right"));
             int rightStart = Integer.parseInt(altMatcher.group("pos"));
-            // The right breakend position needs to be shifted by -1 because the fully-closed empty region will place the
-            // break to the right of the input position but this needs to be to the left because the VCF always includes the
-            // reference base but indicates the break is to the left of this. Hence, 'left' and 'right' breakends.
-            Coordinates coordinates = Coordinates.ofBreakend(VCF_COORDINATE_SYSTEM, rightStart, ciEnd);
+            // A fully-closed empty region starting at position p places the break to the left of p. The mate sequence
+            // extends to the right of the mate position on the POSITIVE strand (e.g. '[2:321682[') so the break is to the
+            // left of it, but on the NEGATIVE strand (e.g. ']2:321682]') the sequence extends to the left of the mate
+            // position, so the break is to the right of it.
+            int rightBreak = rightStrand.isPositive() ? rightStart : rightStart + 1;
+            Coordinates coordinates = Coordinates.ofBreakend(VCF_COORDINATE_SYSTEM, rightBreak, ciEnd);
             right = parseRightBreakend(mateId, altMatcher.group("contig"), rightStrand, coordinates);
             leftStrand = determineLeftStrand(ref, alt, head, tail);
             insertedSeq = leftStrand.isPositive() ? head.substring(1) : tail.substring(0, tail.length() - 1);
         }
         // maybe this is unresolved? e.g. 'G.' (POS) or '.G' (NEG)
-        else if (alt.startsWith(".") || alt.endsWith(".")) {
+        else if (singleAltMatcher.matches()) {
+            String head = Objects.requireNonNullElse(singleAltMatcher.group("head"), "");
+            String tail = Objects.requireNonNullElse(singleAltMatcher.group("tail"), "");
             right = GenomicBreakend.unresolved(VCF_COORDINATE_SYSTEM, mateId);
-            leftStrand = alt.indexOf('.') == 0 ? Strand.NEGATIVE : Strand.POSITIVE;
-            insertedSeq = leftStrand.isPositive() ? alt.substring(1) : alt.substring(0, alt.length() - 1);
+            leftStrand = determineLeftStrand(ref, alt, head, tail);
+            // remove the ref base, leaving any inserted sequence e.g. 'GACT.' or '.ACTG' -> 'ACT'
+            insertedSeq = leftStrand.isPositive() ? head.substring(1) : tail.substring(0, tail.length() - 1);
         } else {
             throw new IllegalArgumentException("Invalid breakend alt record " + alt);
         }
-        // The left breakend position needs to be shifted by +1 because the fully-closed empty region will place the
-        // break to the left of the input position but this needs to be to the right because the VCF always includes the
-        // reference base but indicates the break is to the right of this. Hence 'left' and 'right' breakends.
-        Coordinates leftCoordinates = Coordinates.ofBreakend(VCF_COORDINATE_SYSTEM, position + 1, ciPos);
+        // A fully-closed empty region starting at position p places the break to the left of p. On the POSITIVE strand
+        // the ref base is before the break (e.g. 'C[2:321682[') so the break is to the right of the input position,
+        // but on the NEGATIVE strand the ref base is after the break (e.g. ']13:123456]T') so the break is to the left.
+        int leftBreak = leftStrand.isPositive() ? position + 1 : position;
+        Coordinates leftCoordinates = Coordinates.ofBreakend(VCF_COORDINATE_SYSTEM, leftBreak, ciPos);
         GenomicBreakend left = createBreakend(contig, id, leftStrand, leftCoordinates);
 
         return GenomicBreakendVariant.of(eventId, left, right,
                 leftStrand == VCF_STRAND ? ref : NucleotideSeq.reverseComplement(ref),
                 leftStrand == VCF_STRAND ? insertedSeq : NucleotideSeq.reverseComplement(insertedSeq));
+    }
+
+    /**
+     * A mated breakend at a telomere uses a '.' in place of the base next to the bracket as there is no base at the
+     * virtual telomeric position 0 or length + 1 e.g. {@code N  .[13:123457[}. This replaces the '.' with the ref base
+     * so that the alt can be handled in the same way as any other mated breakend.
+     *
+     * @throws IllegalArgumentException if the '.' is used at any position other than 0 or contig length + 1
+     */
+    private static String replaceTelomericBase(Contig contig, int position, String ref, String alt) {
+        boolean leadingDot = alt.startsWith(".[") || alt.startsWith(".]");
+        boolean trailingDot = alt.endsWith("[.") || alt.endsWith("].");
+        if (!leadingDot && !trailingDot) {
+            return alt;
+        }
+        if (!VcfBreakendFormatter.isTelomericPosition(contig, position)) {
+            throw new IllegalArgumentException("Invalid breakend alt `" + alt + "`. A '.' can only replace the ref base at the telomeric positions 0 or " + (contig.length() + 1) + " of contig " + contig.name() + " but position was " + position);
+        }
+        return leadingDot ? ref + alt.substring(1) : alt.substring(0, alt.length() - 1) + ref;
     }
 
     public Contig parseMateContig(String alt) {

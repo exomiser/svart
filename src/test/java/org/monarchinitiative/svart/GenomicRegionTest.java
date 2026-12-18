@@ -1,15 +1,14 @@
-package org.monarchinitiative.svart.region;
+package org.monarchinitiative.svart;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.monarchinitiative.svart.*;
-import org.monarchinitiative.svart.Contig;
-import org.monarchinitiative.svart.ConfidenceInterval;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -143,7 +142,7 @@ class GenomicRegionTest {
         GenomicRegion region = GenomicRegion.of(chr1, thisStrand, thisCoordinateSystem, thisStart, thisEnd);
         GenomicRegion other = GenomicRegion.of(chr1, otherStrand, otherCoordinateSystem, otherStart, otherEnd);
 
-        assertThat(region.overlapsWith(other), equalTo(expected));
+        assertThat(region.overlaps(other), equalTo(expected));
     }
 
     @ParameterizedTest
@@ -477,6 +476,67 @@ class GenomicRegionTest {
                 .onNegativeStrand()
                 .build();
         assertThat(oneBasedPositive, equalTo(zeroBasedNegative.toOneBased().toPositiveStrand()));
+    }
+
+    /**
+     * {@link GenomicInterval#requireValid} and {@link GenomicRegion#requireValid} are the single-line checks every
+     * implementation calls from its constructor in place of the one {@link BaseGenomicRegion} used to provide.
+     */
+    @Nested
+    class RequireValid {
+
+        private final Contig contig = TestContig.of(1, 5);
+        private final Coordinates coordinates = Coordinates.oneBased(1, 5);
+
+        @ParameterizedTest
+        @CsvSource({
+                // given a contig of length 5, including the virtual telomeres either side
+                "ONE_BASED,   1,  5",
+                "ONE_BASED,   0,  0",
+                "ONE_BASED,   6,  6",
+                "ONE_BASED,   6,  5",
+                "ZERO_BASED,  0,  5",
+                "ZERO_BASED, -1,  0",
+                "ZERO_BASED,  5,  6",
+                "ZERO_BASED,  5,  5",
+        })
+        void acceptsCoordinatesOnContig(CoordinateSystem coordinateSystem, int start, int end) {
+            Coordinates onContig = Coordinates.of(coordinateSystem, start, end);
+            assertDoesNotThrow(() -> GenomicInterval.requireValid(contig, Strand.POSITIVE, onContig));
+            assertDoesNotThrow(() -> GenomicRegion.requireValid(contig, Strand.NEGATIVE, onContig));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                // given a contig of length 5
+                "ONE_BASED,   6,  7",
+                "ONE_BASED,   7,  7",
+                "ZERO_BASED,  6,  7",
+                "ZERO_BASED,  7,  7",
+        })
+        void rejectsCoordinatesOffContig(CoordinateSystem coordinateSystem, int start, int end) {
+            Coordinates offContig = Coordinates.of(coordinateSystem, start, end);
+            assertThrows(CoordinatesOutOfBoundsException.class, () -> GenomicInterval.requireValid(contig, Strand.POSITIVE, offContig));
+            assertThrows(CoordinatesOutOfBoundsException.class, () -> GenomicRegion.requireValid(contig, Strand.POSITIVE, offContig));
+        }
+
+        @Test
+        void rejectsNullContig() {
+            NullPointerException exception = assertThrows(NullPointerException.class, () -> GenomicRegion.requireValid(null, Strand.POSITIVE, coordinates));
+            assertThat(exception.getMessage(), equalTo("contig must not be null"));
+        }
+
+        @Test
+        void rejectsNullStrand() {
+            NullPointerException exception = assertThrows(NullPointerException.class, () -> GenomicRegion.requireValid(contig, null, coordinates));
+            assertThat(exception.getMessage(), equalTo("strand must not be null"));
+        }
+
+        @Test
+        void rejectsNullCoordinates() {
+            NullPointerException exception = assertThrows(NullPointerException.class, () -> GenomicRegion.requireValid(contig, Strand.POSITIVE, null));
+            assertThat(exception.getMessage(), equalTo("coordinates must not be null"));
+        }
     }
 
     private static class TestGenomicRegion extends BaseGenomicRegion<TestGenomicRegion> {

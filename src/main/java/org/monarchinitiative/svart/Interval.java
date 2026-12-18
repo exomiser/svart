@@ -112,7 +112,7 @@ public interface Interval extends CoordinateSystemed {
         return startOneBased() <= position && position <= end();
     }
 
-    default boolean overlapsWith(Interval other) {
+    default boolean overlaps(Interval other) {
         return coordinates().overlaps(other.coordinates());
     }
 

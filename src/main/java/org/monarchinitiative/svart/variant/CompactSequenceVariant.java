@@ -18,7 +18,7 @@ import static org.monarchinitiative.svart.variant.TwoBitBaseCodec.*;
  * the sum of the ref and alt alleles. Given this will cover ~90% of most short-read variants, this class could provide
  * substantial memory savings.
  */
-public record CompactSequenceVariant(Contig contig, String id, VariantType variantType, long bits) implements GenomicVariant, Comparable<GenomicVariant> {
+public final class CompactSequenceVariant implements GenomicSequenceVariant, Comparable<GenomicVariant> {
 
     public static final int MAX_BASES = 11;
     // 64     32       28       24       22    (22 - refLen) (22 - (refLen + altLen)) therefore max 22 bits = 11 bases (ref + alt)
@@ -35,6 +35,25 @@ public record CompactSequenceVariant(Contig contig, String id, VariantType varia
     private static final long STRAND_BIT = 1L << STRAND_OFFSET; // 2L
     private static final long COORDINATE_SYSTEM_OFFSET = 0L; // last bit
     private static final long COORDINATE_SYSTEM_BIT = 1L << COORDINATE_SYSTEM_OFFSET; // 1L last bit
+
+    private final Contig contig;
+    private final String id;
+    private final VariantType variantType;
+    // the strand, coordinate system, start and the ref and alt alleles - see the layout above
+    private final long bits;
+
+    // Instances must only be created using the static factory methods, or from the bits of an existing instance, as
+    // these ensure that the bits are correctly encoded and that the id and variantType are consistent with them.
+    private CompactSequenceVariant(Contig contig, String id, VariantType variantType, long bits) {
+        this.contig = Objects.requireNonNull(contig, "contig must not be null");
+        this.id = id;
+        this.variantType = variantType;
+        this.bits = bits;
+        // coordinates are stored zero-based, and the end is the same in both coordinate systems
+        int startZeroBased = (int) (bits >> START_OFFSET);
+        int end = startZeroBased + (int) ((bits >> REF_LENGTH_OFFSET) & ALLELE_LEN_MASK);
+        Coordinates.validateCoordinatesOnContig(contig, CoordinateSystem.ZERO_BASED, startZeroBased, end);
+    }
 
     public static CompactSequenceVariant of(Contig contig, Strand strand, Coordinates coordinates, String ref, String alt) {
         return of(contig, "", strand, coordinates, ref, alt);
@@ -56,8 +75,6 @@ public record CompactSequenceVariant(Contig contig, String id, VariantType varia
         if (!canBeCompactVariant(ref, alt)) {
             throw new IllegalArgumentException("Unable to represent ref=" + ref + ", alt=" + alt + " (" + (ref.length() + alt.length()) + " bases) as compact variant. Length of (ref + alt) must be <= " + MAX_BASES + " bases and only contain characters [A, C, G, T, a, c, g, t].");
         }
-        int end = Coordinates.calculateEnd(coordinateSystem, start, ref);
-        Coordinates.validateCoordinatesOnContig(contig, coordinateSystem, start, end);
 
         long bits = toBits(strand, coordinateSystem, start, ref, alt);
         VariantType variantType = VariantType.parseType(ref, alt);
@@ -95,6 +112,21 @@ public record CompactSequenceVariant(Contig contig, String id, VariantType varia
     }
 
     private static final long ALLELE_LEN_MASK = 0b1111L;
+
+    @Override
+    public Contig contig() {
+        return contig;
+    }
+
+    @Override
+    public String id() {
+        return id;
+    }
+
+    @Override
+    public VariantType variantType() {
+        return variantType;
+    }
 
     private int refLength() {
         return (int) ((bits >> REF_LENGTH_OFFSET) & ALLELE_LEN_MASK);
@@ -326,23 +358,6 @@ public record CompactSequenceVariant(Contig contig, String id, VariantType varia
     //
     //  Worth to mention how to check bit: right shift it and AND bit = (x >> y) & 1
 
-
-    /**
-     * @return
-     */
-    @Override
-    public String mateId() {
-        return "";
-    }
-
-    /**
-     * @return
-     */
-    @Override
-    public String eventId() {
-        return "";
-    }
-
     /**
      * @return
      */
@@ -373,6 +388,7 @@ public record CompactSequenceVariant(Contig contig, String id, VariantType varia
         return Objects.hash(contig, bits, variantType);
     }
 
+    // CAUTION! hashcode and equals are overridden here to explicitly ignore the id as the id can be arbitrary, whereas a variant's identity is determined by its change to the reference sequence
 
     @Override
     public boolean equals(Object o) {

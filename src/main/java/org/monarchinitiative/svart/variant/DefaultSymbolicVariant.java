@@ -6,11 +6,15 @@ import org.monarchinitiative.svart.sequence.NucleotideSeq;
 
 import java.util.Objects;
 
-public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, VariantType variantType, int changeLength, String mateId, String eventId) implements GenomicVariant, Comparable<GenomicVariant> {
+public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, VariantType variantType, int changeLength) implements GenomicSymbolicVariant, Comparable<GenomicVariant> {
 
     public DefaultSymbolicVariant {
+        VariantType.requireNonBreakend(alt);
         VariantType.requireSymbolic(alt);
+        GenomicRegion.requireValid(contig, strand, coordinates);
         VariantType.validateType(ref, alt, variantType);
+        id = GenomicVariant.cacheId(id);
+        ref = GenomicVariant.validateRefAllele(ref);
         if (variantType.baseType() == VariantType.DEL && changeLength >= 0) {
             throw new IllegalArgumentException("Illegal DEL changeLength:" + changeLength + ". Should be < 0 given coordinates " + changeCoordinates(contig, coordinates, ref, alt));
         }
@@ -20,7 +24,6 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
         if (variantType.baseType() == VariantType.DUP && changeLength <= 0) {
             throw new IllegalArgumentException("Illegal DUP!changeLength:" + changeLength + ". Should be > 0 given coordinates " + changeCoordinates(contig, coordinates, ref, alt));
         }
-        GenomicInterval.validateCoordinatesOnContig(contig, coordinates);
     }
 
     private String changeCoordinates(Contig contig, Coordinates coordinates, String ref, String alt) {
@@ -28,23 +31,15 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
     }
 
     public static DefaultSymbolicVariant of(Contig contig, Strand strand, CoordinateSystem coordinateSystem, int start, int end, String ref, String alt, int changeLength) {
-        return of(contig, "", strand, Coordinates.of(coordinateSystem, start, end), ref, alt, changeLength, "", "");
+        return of(contig, "", strand, Coordinates.of(coordinateSystem, start, end), ref, alt, changeLength);
     }
 
     public static DefaultSymbolicVariant of(Contig contig, String id, Strand strand, CoordinateSystem coordinateSystem, int start, int end, String ref, String alt, int changeLength) {
-        return of(contig, id, strand, Coordinates.of(coordinateSystem, start, end), ref, alt, changeLength, "", "");
-    }
-
-    public static DefaultSymbolicVariant of(Contig contig, String id, Strand strand, CoordinateSystem coordinateSystem, int start, int end, String ref, String alt, int changeLength, String mateId, String eventId) {
-        return of(contig, id, strand, Coordinates.of(coordinateSystem, start, end), ref, alt, changeLength, mateId, eventId);
+        return of(contig, id, strand, Coordinates.of(coordinateSystem, start, end), ref, alt, changeLength);
     }
 
     public static DefaultSymbolicVariant of(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, int changeLength) {
-        return of(contig, id, strand, coordinates, ref, alt, changeLength, "", "");
-    }
-
-    public static DefaultSymbolicVariant of(Contig contig, String id, Strand strand, Coordinates coordinates, String ref, String alt, int changeLength, String mateId, String eventId) {
-        return new DefaultSymbolicVariant(contig, GenomicVariant.cacheId(id), strand, coordinates, GenomicVariant.validateRefAllele(ref), alt, VariantType.parseType(ref, alt), VariantType.isBreakend(alt) ? 0 : changeLength, mateId, eventId);
+        return new DefaultSymbolicVariant(contig, id, strand, coordinates, ref, alt, VariantType.parseType(ref, alt), changeLength);
     }
 
     /**
@@ -57,7 +52,7 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
             return this;
         }
         String refRevComp = NucleotideSeq.reverseComplement(ref);
-        return new DefaultSymbolicVariant(contig(), id, other, coordinates().invert(contig()), refRevComp, alt, variantType, changeLength, mateId, eventId);
+        return new DefaultSymbolicVariant(contig(), id, other, coordinates().invert(contig()), refRevComp, alt, variantType, changeLength);
     }
 
     /**
@@ -69,7 +64,7 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
         if (this.coordinateSystem() == coordinateSystem) {
             return this;
         }
-        return new DefaultSymbolicVariant(contig(), id, strand(), coordinates().withCoordinateSystem(coordinateSystem), ref, alt, variantType, changeLength, mateId, eventId);
+        return new DefaultSymbolicVariant(contig(), id, strand(), coordinates().withCoordinateSystem(coordinateSystem), ref, alt, variantType, changeLength);
     }
 
     /**
@@ -95,12 +90,12 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         DefaultSymbolicVariant that = (DefaultSymbolicVariant) o;
-        return changeLength == that.changeLength && Objects.equals(contig, that.contig) && strand == that.strand && Objects.equals(coordinates, that.coordinates) && Objects.equals(ref, that.ref) && Objects.equals(alt, that.alt) && Objects.equals(mateId, that.mateId) && Objects.equals(eventId, that.eventId);
+        return changeLength == that.changeLength && Objects.equals(contig, that.contig) && strand == that.strand && Objects.equals(coordinates, that.coordinates) && Objects.equals(ref, that.ref) && Objects.equals(alt, that.alt);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(contig, strand, coordinates, ref, alt, changeLength, mateId, eventId);
+        return Objects.hash(contig, strand, coordinates, ref, alt, changeLength);
     }
 
     @Override
@@ -115,17 +110,7 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
                ", variantType=" + variantType() +
                ", length=" + length() +
                ", changeLength=" + changeLength +
-               mateIdStr() +
-               eventIdStr() +
                '}';
-    }
-
-    private String mateIdStr() {
-        return mateId.isEmpty() ? "" : ", mateId=" + mateId;
-    }
-
-    private String eventIdStr() {
-        return eventId.isEmpty() ? "" : ", eventId=" + eventId;
     }
 
 }
