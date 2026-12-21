@@ -46,6 +46,12 @@ class VcfBreakendFormatterTest {
             "1,  249250622, bndX, N, .[13:123457[, bndV, event7, ''",
             "1,  249250622, bndX, N, ]13:123457]., bndV, event7, ''",
             "13, 123457, bndV, A, A[1:249250622[, bndX, event7, ''",
+            // telomeric breakends with inserted bases - the alt is on the strand of the left breakend
+            "1,  0, bndX, N, .ACG[13:123457[, bndV, event8, ACG",
+            "1,  0, bndX, N, ]13:123457]ACG., bndV, event8, CGT",
+            "13, 123457, bndV, A, ]1:0]ACGA, bndX, event8, CGT",
+            "1,  249250622, bndX, N, .ACG[13:123457[, bndV, event9, ACG",
+            "1,  249250622, bndX, N, ]13:123457]ACG., bndV, event9, CGT",
     })
     void roundTrip(String chr, int pos, String id, String ref, String alt, String mateId, String eventId, String expectedAlt) {
         GenomicBreakendVariant breakendVariant = vcfConverter.convertBreakend(vcfConverter.parseContig(chr), id, pos, ConfidenceInterval.precise(), ref, alt, ConfidenceInterval.precise(), mateId, eventId);
