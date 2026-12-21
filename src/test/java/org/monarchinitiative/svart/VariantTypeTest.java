@@ -144,6 +144,71 @@ class VariantTypeTest {
 
     @ParameterizedTest
     @CsvSource({
+            "SNV, SNV",
+            "SNP, SNV",
+            "<SNP>, SNV",
+            "MNP, MNV",
+            "<MNP>, MNV",
+            "<DELINS>, DELINS",
+            "<CNV:LOH>, CNV_LOH",
+            "<CNV:COMPLEX>, CNV_COMPLEX",
+            "<TRA>, TRA",
+            "<BND>, BND",
+    })
+    void testParseLabel(String input, VariantType expected) {
+        assertThat(VariantType.parseType(input), equalTo(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // an unknown label returns the closest type
+            "<DEL:FOO>, DEL",
+            "<DEL:ME:SINE>, DEL_ME",
+            "<DEL:ME:ALU:Y>, DEL_ME_ALU",
+            "<INS:NOVEL>, INS",
+            "<INS:ME:SINE>, INS_ME",
+            "<DUP:FOO>, DUP",
+            "<DUP:TANDEM:FOO>, DUP_TANDEM",
+            "<DUP/INS>, DUP",
+            "<INV:FOO>, INV",
+            "<CNV:FOO>, CNV",
+            "<CNV:TR:FOO>, CNV_TR",
+            "<TRA:FOO>, TRA",
+            "<BND:FOO>, BND",
+            // a label which is part of another word is not a closest type
+            "<INVDUP>, SYMBOLIC",
+            "<DELETION>, SYMBOLIC",
+            "<CN0>, SYMBOLIC",
+            // these are not labels of a type
+            "<REPEAT>, SYMBOLIC",
+            "<SYMBOLIC>, SYMBOLIC",
+            "<UNKNOWN>, SYMBOLIC",
+            "<>, SYMBOLIC",
+    })
+    void testParseClosestType(String input, VariantType expected) {
+        assertThat(VariantType.parseType(input), equalTo(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "DEL., BND",
+            ".DEL, BND",
+            "C[DEL:12345[, BND",
+    })
+    void testParseBreakendWhichLooksLikeALabel(String input, VariantType expected) {
+        assertThat(VariantType.parseType(input), equalTo(expected));
+    }
+
+    @Test
+    void everyTypeIsItsOwnBaseTypeOrBelowIt() {
+        for (VariantType type : VariantType.values()) {
+            assertThat(type.baseType().baseType(), equalTo(type.baseType()));
+            assertThat(type.subType().baseType(), equalTo(type.baseType()));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "STR",
             "STR27",
             "<STR27>"
