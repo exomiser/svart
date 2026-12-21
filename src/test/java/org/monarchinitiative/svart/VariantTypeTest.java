@@ -259,6 +259,8 @@ class VariantTypeTest {
             "AGTNNNNNCAT, false",
             "<INS>, false",
             "., false",
+            ".[13:123456[, false",
+            "]13:123456]., false",
             ".ATC, true",
             "ATC., true",
     })
