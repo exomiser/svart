@@ -90,7 +90,7 @@ GenomicVariant
 
  `GenomicVariant` -[has_a]-> `VariantType`
 
-`GenomicVariant` is a `sealed` interface, so a variant is always exactly one of these three kinds:
+`GenomicVariant` is a `sealed` interface, so a variant is always exactly one of these five kinds:
 
 GenomicSequenceVariant
 -
@@ -109,6 +109,24 @@ GenomicBreakendVariant
  `GenomicBreakendVariant` -[has_right]-> `GenomicBreakend`
 
  `GenomicBreakend` -[is_a]-> `GenomicRegion`
+
+GenomicRepeatVariant
+-
+ `GenomicRepeatVariant` -[is_a]-> `GenomicVariant`
+
+ `GenomicRepeatVariant` -[has_a]-> `RepeatAllele`
+
+ `RepeatAllele` -[has_many]-> `RepeatSequence`
+
+ `RepeatSequence` -[has_a]-> `CountConfidenceInterval`
+
+GenomicCopyNumberVariant
+-
+ `GenomicCopyNumberVariant` -[is_a]-> `GenomicVariant`
+
+ `GenomicCopyNumberVariant` -[has_a]-> `AlleleCopyNumber`
+
+ `AlleleCopyNumber` -[has_a]-> `CountConfidenceInterval`
 
 GenomicVariantWrapper
 -
@@ -225,6 +243,8 @@ String description = switch (variant) {
     case GenomicSequenceVariant seq -> seq.ref() + ">" + seq.alt();
     case GenomicSymbolicVariant sym -> sym.alt() + " changeLength=" + sym.changeLength();
     case GenomicBreakendVariant bnd -> bnd.left().contigName() + " joined to " + bnd.right().contigName();
+    case GenomicRepeatVariant rep -> rep.repeatAllele() + " changeLength=" + rep.changeLength();
+    case GenomicCopyNumberVariant cnv -> cnv.copyNumberChange() + " copyNumber=" + cnv.copyNumber();
 };
 ```
 
@@ -252,10 +272,91 @@ The exceptions are the symbolic `<BND>` and `<TRA>` alleles. These don't describ
 `GenomicSymbolicVariant`. Note that `isBreakend()` returns `true` for these too, so check for a `GenomicBreakendVariant`
 before using the `left()` and `right()` breakends.
 
+_Tandem repeat_ variants, such as short tandem repeat (STR) expansions, are handled by the `GenomicRepeatVariant`. A
+caller will often know how many times a repeat unit is repeated without knowing the sequence of the allele, or will only
+know that there are _at least_ a certain number of units as the reads did not span the repeat. VCF 4.4 introduced the
+`<CNV:TR>` allele for these, where the repeat is described in the `INFO` fields, and ExpansionHunter and DRAGEN write
+a `<STRn>` allele where `n` is the number of repeat units. In svart the allele is a `RepeatAllele` of one or more
+`RepeatSequence`, each being a repeat unit and the number of times it is repeated, so `(CAG)5(CA)1(CAG)4` has three of
+these. The `RepeatAllele` gives the length and sequence of the whole allele, and its reverse complement. The unit count
+of each `RepeatSequence` has a `CountConfidenceInterval`, which unlike the `ConfidenceInterval` of a position can have
+an unknown upper bound.
+
+A `GenomicRepeatVariant` always describes the _whole_ repeat tract, so its coordinates are those of the repeat in the
+reference. Its `changeLength()` is the difference between the length of the allele and that of the reference repeat
+tract, with `minChangeLength()` and `maxChangeLength()` giving the range where the unit count is imprecise. Note that
+this is not the VCF `SVLEN`, which for a `<CNV:TR>` allele is the length of the repeat in the reference. There are two
+forms:
+
+- _symbolic_, where the sequence is not known and the `alt` is the symbolic allele e.g. `<CNV:TR>`. The length of the
+  allele is taken from the repeat sequences.
+- _resolved_, where the `ref` is the sequence of the reference repeat tract and the `alt` the sequence of the whole
+  allele. These are not trimmed, as the bases remaining would be those of the insertion or deletion within the repeat,
+  which is a `GenomicSequenceVariant`.
+
+Use `VcfConverter.convertRepeat` to create these from a VCF record, with the `VcfRepeatParser` to read the repeat
+sequences from the `INFO` fields of a `<CNV:TR>` (VCF 4.4 and 4.5) or `<STRn>` (ExpansionHunter and DRAGEN) record.
+`GenomicVariant.of` and `VcfConverter.convertSymbolic` will throw an exception if given a tandem repeat `ALT` allele.
+
+_Copy number_ variants, such as the `<CNV>` allele, are handled by the `GenomicCopyNumberVariant`. Following VCF 4.4 and
+4.5, this holds the number of copies of a segment carried by the allele (the `INFO` `CN` field), where the reference
+carries a single copy. A copy number of 0 is a loss of the segment, 1 is no change and 2 or more is a gain, which the
+`copyNumberChange()` method returns as a `CopyNumberChange` of `LOSS`, `NEUTRAL`, `GAIN` or `UNKNOWN`, so that downstream
+code can switch on the effect of the allele without needing to know how it was encoded:
+
+```java
+switch (cnv.copyNumberChange()) {
+    case LOSS -> ...
+    case NEUTRAL -> ...
+    case GAIN -> ...
+    case UNKNOWN -> ...
+}
+```
+
+The `copyNumber()` is an `AlleleCopyNumber`, a `count()` with a `CountConfidenceInterval` (the `INFO` `CICN` field), so a
+copy number known to be _at least_ 2 can be described. It gives the `min()` and `max()` copy numbers and the `change()`.
+A fractional `INFO` `CN`, such as 2.6, is read with `AlleleCopyNumber.ofEstimate`, which rounds it to 3 with a
+confidence interval of (-1, +0). Many callers only provide the total copy number of each sample (the `FORMAT` `CN`
+field), in which case the copy number of the allele is `AlleleCopyNumber.unknown()`, unless this is stated by the `ALT`
+allele itself e.g. `<CN0>`, `<CNV:LOSS>` or `<CNV:GAIN>`.
+The total copy number of a sample depends on its genotype, so is not part of the variant. The `changeLength()` is the
+number of bases gained or lost, `(copyNumber - 1) * segmentLength()`, so a `<CNV>` with a copy number of 0 has the same
+`changeLength()` as a `<DEL>` of the same segment.
+
+A `<DEL>` or `<DUP>` allele can describe either a change in the copy number of the segment or a breakpoint, a
+deletion or tandem duplication of the sequence. VCF 4.4 and 4.5 use the `SVCLAIM` field to say which, stating that
+"`<DEL>` and `<DUP>` copy number (SVCLAIM=D) alleles should be treated as `<CNV>` alleles that implicitly define INFO
+CN=0 and CN=2, respectively", while an `SVCLAIM` of `J` or `DJ` claims a breakpoint. In svart the kind of variant
+records the meaning, so it does not need the `SVCLAIM`:
+
+| Kind                       | `<DEL>` or `<DUP>` is                         | VCF `SVCLAIM`   | copy number                          |
+|----------------------------|-----------------------------------------------|-----------------|--------------------------------------|
+| `GenomicCopyNumberVariant` | a change in the copy number of the segment    | `D`             | 0 for `<DEL>`, 2 for `<DUP>` if none given |
+| `GenomicSymbolicVariant`   | a breakpoint, a deletion or tandem duplication | `J` or `DJ`     | n/a                                  |
+
+Both keep the `<DEL>` or `<DUP>` `ALT` allele and have the same coordinates and `changeLength()`. A
+`GenomicCopyNumberVariant` with a `<DEL>` must have a copy number which is a `LOSS`, and one with a `<DUP>` a `GAIN`, e.g.
+3 copies. `VcfConverter.convertAllele` reads the `SVCLAIM` of each `ALT` allele, returning a `GenomicCopyNumberVariant`
+for a `D` and a `GenomicSymbolicVariant` otherwise, including where there is no `SVCLAIM`. Records written before VCF 4.4,
+such as the `<DEL>` and `<DUP>` copy number calls of GATK gCNV or DRAGEN, therefore remain a `GenomicSymbolicVariant`.
+
+```java
+// chrA	2	.	T	<DEL>	.	.	SVLEN=2;SVCLAIM=D	GT	0/1
+GenomicCopyNumberVariant loss = (GenomicCopyNumberVariant) vcfConverter.convertAllele(chrA, "", 2, "T", "<DEL>", 0, "SVLEN=2;SVCLAIM=D").orElseThrow();
+loss.copyNumber().count();  // 0
+loss.copyNumberChange();    // LOSS
+// chrA	2	.	T	<DEL>	.	.	SVLEN=2;SVCLAIM=DJ	GT	0/1
+GenomicSymbolicVariant deletion = (GenomicSymbolicVariant) vcfConverter.convertAllele(chrA, "", 2, "T", "<DEL>", 0, "SVLEN=2;SVCLAIM=DJ").orElseThrow();
+```
+
+Use `VcfConverter.convertCopyNumber` to create these from a VCF record. `GenomicVariant.of` and
+`VcfConverter.convertSymbolic` will throw an exception if given a `CNV` `ALT` allele, such as `<CNV>` or `<CN0>`, and
+create a `GenomicSymbolicVariant` for a `<DEL>` or `<DUP>`.
+
 While svart is heavily influenced by VCF it does not provide a parser for VCF as this is better handled by the HTSJDK,
 however much of the terminology and data is very close, for example the `ConfidenceInterval` class is used in conjunction
 with the `Coordinates` class to encapsulate the POS/CIPOS and END/CIEND fields from VCF. Svart does, however provide a
-`VcfConverter` class which provides methods to easily convert VCF small, symbolic and breakend records into svart `GenomicVariant`
+`VcfConverter` class which provides methods to easily convert VCF small, symbolic, breakend, tandem repeat and copy number records into svart `GenomicVariant`
 instances from, for example an HTSJDK `VariantContext`. The `VcfConverter` needs to be provided with the correct
 `GenomicAssembly` for the VCF file and a `VariantTrimmer` to allow the user to specify how they wish any multi-allelic
 sites to be trimmed. For example, this is how the VCF fields for a SNV called against GRCh37 would be converted:
@@ -284,9 +385,64 @@ class ConvertVcfTest {
         GenomicBreakend left = GenomicBreakend.of(chr1, "bnd_U", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 12346, 12345);
         GenomicBreakend right = GenomicBreakend.of(chr2, "bnd_V", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 321682, 321681);
         assertThat(bnd, equalTo(GenomicBreakendVariant.of("tra2", left, right, "C", "")));
+
+        // tandem repeat variants - at least 50 CAG repeat units, most likely 65
+        // chr1	100	.	T	<CNV:TR>	.	.	SVLEN=30;CN=6.5;RUS=CAG;RUC=65;CIRUC=-15,.
+        Map<String, List<String>> info = VcfConverter.parseInfo("SVLEN=30;CN=6.5;RUS=CAG;RUC=65;CIRUC=-15,.");
+        VcfRepeat repeat = VcfRepeatParser.parse(100, List.of("<CNV:TR>"), 0, info::get);
+        GenomicRepeatVariant str = vcfConverter.convertRepeat(vcfConverter.parseContig("chr1"), "", 100, repeat.end(), "T", "<CNV:TR>", repeat.repeatAllele());
+
+        RepeatAllele cag = RepeatAllele.of(RepeatSequence.of("CAG", 65, CountConfidenceInterval.unbounded(-15)));
+        assertThat(str, equalTo(GenomicRepeatVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(100, 130), "T", "<CNV:TR>", cag)));
+        assertThat(str.changeLength(), equalTo(165));
+        assertThat(str.minChangeLength(), equalTo(120));
+        assertThat(str.maxChangeLength(), equalTo(CountConfidenceInterval.UNBOUNDED));
+
+        // copy number variants - a single copy of the segment from 101 to 130 has been lost
+        // chr1	100	.	T	<CNV>	.	.	SVLEN=30;CN=0	GT	0/1
+        GenomicCopyNumberVariant cnv = vcfConverter.convertCopyNumber(vcfConverter.parseContig("chr1"), "", 100, 100 + 30, "T", "<CNV>", AlleleCopyNumber.of(0));
+        assertThat(cnv, equalTo(GenomicCopyNumberVariant.of(chr1, Strand.POSITIVE, Coordinates.oneBased(100, 130), "T", "<CNV>", AlleleCopyNumber.of(0))));
+        assertThat(cnv.copyNumberChange(), equalTo(CopyNumberChange.LOSS));
+        assertThat(cnv.changeLength(), equalTo(-30));
     }
 }
 ```
+
+When using the HTSJDK the `INFO` fields can be provided to the `VcfRepeatParser` using
+`key -> variantContext.getCommonInfo().getAttributeAsStringList(key, ".")`.
+
+The methods above require the caller to know the kind of variant and to read the values it needs from the record.
+`VcfConverter.convertAllele` does this for any `ALT` allele of a record, returning an empty `Optional` for alleles which
+do not describe a variant, such as `*` or `<NON_REF>`. The `INFO` fields are only read for symbolic and breakend
+alleles, as defined from VCF 4.4, while also accepting earlier versions, e.g. taking the absolute value of a negative
+`SVLEN`.
+
+In the simplest case, such as a record with a single `ALT` allele, the `ALT` and `INFO` columns can be given as they are:
+
+```java
+// chr1	100	.	T	<DEL>	.	PASS	SVLEN=205;CIPOS=-56,20
+Optional<GenomicVariant> deletion = vcfConverter.convertAllele(chr1, "", 100, "T", "<DEL>", 0, "SVLEN=205;CIPOS=-56,20");
+```
+
+These columns are split each time the method is called. Otherwise, the `INFO` fields are provided by a function of the
+form `List<String> get(String key)`. For a record with several `ALT` alleles, split the `INFO` column once with
+`VcfConverter.parseInfo` and use the map's `get` for each of its `ALT` alleles:
+
+```java
+// chr1	100	.	T	<CNV>,<CNV>	.	.	SVLEN=30,30;CN=1,2	GT:CN	1/2:3
+Map<String, List<String>> fields = VcfConverter.parseInfo("SVLEN=30,30;CN=1,2");
+List<String> alts = List.of("<CNV>", "<CNV>");
+Optional<GenomicVariant> second = vcfConverter.convertAllele(chr1, "", 100, "T", alts, 1, fields::get);
+
+// or with the HTSJDK, for each alt allele
+List<String> alts = variantContext.getAlternateAlleles().stream().map(Allele::getDisplayString).toList();
+Function<String, List<String>> info = key -> variantContext.getCommonInfo().getAttributeAsStringList(key, ".");
+Optional<GenomicVariant> variant = vcfConverter.convertAllele(contig, variantContext.getID(), variantContext.getStart(), variantContext.getReference().getDisplayString(), alts, altIndex, info);
+```
+
+Values from the `FORMAT` fields of a sample, such as the total copy number, are not read. Callers writing values in
+their own fields, such as Manta's `SVINSLEN`, can be handled by returning these from the function for the key svart
+reads.
 
 Multi-allelic sites
 ===

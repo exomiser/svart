@@ -173,12 +173,14 @@ class VariantTypeTest {
             "<INV:FOO>, INV",
             "<CNV:FOO>, CNV",
             "<CNV:TR:FOO>, CNV_TR",
+            // 1000 Genomes copy number alleles
+            "<CN0>, CN",
+            "<CN12>, CN",
             "<TRA:FOO>, TRA",
             "<BND:FOO>, BND",
             // a label which is part of another word is not a closest type
             "<INVDUP>, SYMBOLIC",
             "<DELETION>, SYMBOLIC",
-            "<CN0>, SYMBOLIC",
             // these are not labels of a type
             "<REPEAT>, SYMBOLIC",
             "<SYMBOLIC>, SYMBOLIC",
@@ -223,6 +225,7 @@ class VariantTypeTest {
             "CNV_LOSS",
             "CNV_LOH",
             "CNV_COMPLEX",
+            "CN",
     })
     void testBaseTypeForCanvasTypes(VariantType variantType) {
         assertThat(variantType.baseType(), equalTo(VariantType.CNV));

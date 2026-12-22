@@ -3,6 +3,7 @@ package org.monarchinitiative.svart.variant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.monarchinitiative.svart.*;
 import org.monarchinitiative.svart.Contig;
 import org.monarchinitiative.svart.CoordinateSystem;
@@ -31,6 +32,25 @@ class DefaultSymbolicVariantTest {
     void throwsExceptionWhenBreakend() {
         Exception exception = assertThrows(IllegalArgumentException.class, () -> DefaultSymbolicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 1, 1, "AGTC", "GAGTC[2:8[", 2));
         assertThat(exception.getMessage(), containsString("Illegal breakend allele 'GAGTC[2:8['"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<CNV:TR>", "<STR12>", "<STR>"})
+    void throwsExceptionWhenRepeat(String alt) {
+        String message = "Illegal repeat allele '" + alt + "'. A tandem repeat allele requires its repeat sequences, use GenomicRepeatVariant.of";
+        Coordinates coordinates = Coordinates.oneBased(100, 130);
+
+        Exception exception = assertThrows(IllegalArgumentException.class, () -> DefaultSymbolicVariant.of(chr1, "", Strand.POSITIVE, coordinates, "T", alt, 60));
+        assertThat(exception.getMessage(), equalTo(message));
+
+        exception = assertThrows(IllegalArgumentException.class, () -> GenomicSymbolicVariant.of(chr1, "", Strand.POSITIVE, coordinates, "T", alt, 60));
+        assertThat(exception.getMessage(), equalTo(message));
+
+        exception = assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, coordinates, "T", alt, 60));
+        assertThat(exception.getMessage(), equalTo(message));
+
+        exception = assertThrows(IllegalArgumentException.class, () -> GenomicVariant.of(chr1, "", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 100, 130, "T", alt, 60));
+        assertThat(exception.getMessage(), equalTo(message));
     }
 
     @Test

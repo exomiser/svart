@@ -7,8 +7,9 @@ package org.monarchinitiative.svart;
  * ##INFO=<ID=CIPOS,Number=2,Type=Integer,Description="Confidence interval around POS for imprecise variants">
  * ##INFO=<ID=CIEND,Number=2,Type=Integer,Description="Confidence interval around END for imprecise variants">
  * <p>
- * Although I can't find a formal definition stating this, the examples always show first integer as negative or zero and
- * the second positive or zero.
+ * From VCF 4.4 these have a pair of values for each ALT allele, and the specification states that "Each CIPOS interval
+ * must span 0. That is, the lower bound cannot be greater than 0, and the upper bound cannot be less than 0.", which is
+ * the same for CIEND.
  *
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  */

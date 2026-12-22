@@ -79,6 +79,9 @@ public enum VariantType {
 
     INV("INV"),
     CNV("CNV"),
+    // Copy number alleles stating the number of copies of the segment, like this: <CN0>, <CN2>. These are used by the
+    // 1000 Genomes project and are matched as the closest type, in the same way as <STR56>.
+    CN(CNV, "CN"),
 
     // a grouping for the repeat types - this is not a VCF type, so it has no label
     REPEAT,

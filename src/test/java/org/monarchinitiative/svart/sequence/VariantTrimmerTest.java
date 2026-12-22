@@ -395,7 +395,7 @@ class VariantTrimmerTest {
             "LEFT,  REMOVE, ONE_BASED,  100, 130, T, <DEL>, -30,   101, 130, ''",
             "RIGHT, REMOVE, ONE_BASED,  100, 130, T, <DEL>, -30,   101, 130, ''",
             "LEFT,  REMOVE, ZERO_BASED,  99, 130, T, <DEL>, -30,   100, 130, ''",
-            "LEFT,  REMOVE, ONE_BASED,  100, 130, T, <CNV>, 0,     101, 130, ''",
+            "LEFT,  REMOVE, ONE_BASED,  100, 130, T, <INV>, 0,     101, 130, ''",
             "LEFT,  REMOVE, ONE_BASED,  100, 130, N, <DUP>, 30,    101, 130, ''",
             "LEFT,  REMOVE, ONE_BASED,  100, 100, T, <INS>, 200,   101, 100, ''",
             "LEFT,  REMOVE, ONE_BASED,  100, 100, T, <BND>, 0,     101, 100, ''",

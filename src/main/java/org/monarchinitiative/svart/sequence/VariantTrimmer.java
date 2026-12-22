@@ -122,8 +122,10 @@ public final class VariantTrimmer {
     /**
      * Trims the input {@link GenomicVariant} according to the type of trimmer this was called from. Fully trimmed
      * variants will be returned as input. Trimmable variants will have a new trimmed instance returned. A
-     * {@link GenomicSymbolicVariant} is trimmed as described in {@link #trimVariant(GenomicSymbolicVariant)} and a
-     * {@link GenomicBreakendVariant} as described in {@link #trimVariant(GenomicBreakendVariant)}.
+     * {@link GenomicSymbolicVariant} is trimmed as described in {@link #trimVariant(GenomicSymbolicVariant)}, a
+     * {@link GenomicBreakendVariant} as described in {@link #trimVariant(GenomicBreakendVariant)}, a
+     * {@link GenomicRepeatVariant} as described in {@link #trimVariant(GenomicRepeatVariant)} and a
+     * {@link GenomicCopyNumberVariant} as described in {@link #trimVariant(GenomicCopyNumberVariant)}.
      *
      * @param genomicVariant The variant to trim.
      * @return A trimmed {@link GenomicVariant}, trimmed according to the type of {@link VariantTrimmer} this was called
@@ -134,6 +136,8 @@ public final class VariantTrimmer {
             case GenomicSequenceVariant sequenceVariant -> trimVariant(sequenceVariant);
             case GenomicSymbolicVariant symbolicVariant -> trimVariant(symbolicVariant);
             case GenomicBreakendVariant breakendVariant -> trimVariant(breakendVariant);
+            case GenomicRepeatVariant repeatVariant -> trimVariant(repeatVariant);
+            case GenomicCopyNumberVariant copyNumberVariant -> trimVariant(copyNumberVariant);
         };
     }
 
@@ -182,12 +186,59 @@ public final class VariantTrimmer {
         if (baseRetentionStrategy != REMOVING || symbolicVariant.ref().isEmpty()) {
             return symbolicVariant;
         }
-        Coordinates coordinates = symbolicVariant.coordinates();
-        if (symbolicVariant.length() > 0) {
-            boolean positiveStrand = symbolicVariant.strand().isPositive();
-            coordinates = coordinates.extend(positiveStrand ? -1 : 0, positiveStrand ? 0 : -1);
-        }
+        Coordinates coordinates = removePaddingBase(symbolicVariant);
         return GenomicSymbolicVariant.of(symbolicVariant.contig(), symbolicVariant.id(), symbolicVariant.strand(), coordinates, "", symbolicVariant.alt(), symbolicVariant.changeLength());
+    }
+
+    /**
+     * Removes the VCF padding base from a symbolic {@link GenomicRepeatVariant} when this trimmer was created with the
+     * {@link #removingCommonBase()} strategy. The coordinates are moved past the padding base so that they are those
+     * of the reference repeat tract, and the ref allele becomes empty. The repeat sequences and the changeLength are
+     * unaltered.
+     * <p>
+     * A {@link GenomicRepeatVariant} where the sequence is known is returned unchanged, as its ref and alt alleles are
+     * the sequences of the whole repeat tract. Trimming the bases they share would leave only the inserted or deleted
+     * bases, which is a {@link GenomicSequenceVariant}.
+     *
+     * @param repeatVariant The repeat variant to trim.
+     * @return The repeat variant with any padding base removed, or the input variant if there is nothing to remove.
+     * @since 2.0.0
+     */
+    public GenomicRepeatVariant trimVariant(GenomicRepeatVariant repeatVariant) {
+        if (baseRetentionStrategy != REMOVING || !repeatVariant.isSymbolic() || repeatVariant.ref().isEmpty()) {
+            return repeatVariant;
+        }
+        Coordinates coordinates = removePaddingBase(repeatVariant);
+        return GenomicRepeatVariant.of(repeatVariant.contig(), repeatVariant.id(), repeatVariant.strand(), coordinates, "", repeatVariant.alt(), repeatVariant.repeatAllele());
+    }
+
+    /**
+     * Removes the VCF padding base from a {@link GenomicCopyNumberVariant} when this trimmer was created with the
+     * {@link #removingCommonBase()} strategy, in the same manner as {@link #trimVariant(GenomicSymbolicVariant)}. The
+     * coordinates are moved past the padding base so that they are those of the segment, and the ref allele becomes
+     * empty. The copy number and the changeLength are unaltered.
+     *
+     * @param copyNumberVariant The copy number variant to trim.
+     * @return The copy number variant with any padding base removed, or the input variant if there is nothing to
+     * remove.
+     * @since 2.0.0
+     */
+    public GenomicCopyNumberVariant trimVariant(GenomicCopyNumberVariant copyNumberVariant) {
+        if (baseRetentionStrategy != REMOVING || copyNumberVariant.ref().isEmpty()) {
+            return copyNumberVariant;
+        }
+        Coordinates coordinates = removePaddingBase(copyNumberVariant);
+        return GenomicCopyNumberVariant.of(copyNumberVariant.contig(), copyNumberVariant.id(), copyNumberVariant.strand(), coordinates, "", copyNumberVariant.alt(), copyNumberVariant.copyNumber());
+    }
+
+    // The padding base precedes the variant on the positive strand, so follows it on the negative strand.
+    private static Coordinates removePaddingBase(GenomicVariant symbolicVariant) {
+        Coordinates coordinates = symbolicVariant.coordinates();
+        if (symbolicVariant.length() == 0) {
+            return coordinates;
+        }
+        boolean positiveStrand = symbolicVariant.strand().isPositive();
+        return coordinates.extend(positiveStrand ? -1 : 0, positiveStrand ? 0 : -1);
     }
 
     /**

@@ -34,12 +34,36 @@ import java.util.Comparator;
  * {@link GenomicVariant} using the {@link VcfConverter} as this will coordinate trimming
  * and creation of {@link GenomicVariant} objects.
  * <p>
- * A {@link GenomicVariant} is always one of three kinds: a {@link GenomicSequenceVariant}, where the REF and ALT
- * sequences are known, a {@link GenomicSymbolicVariant}, where the ALT allele is a symbol such as {@literal <DEL>}, or a
- * {@link GenomicBreakendVariant}. As this interface is sealed, a {@code switch} over these kinds does not need a default
- * case. Classes needing to add data to a variant should implement {@link GenomicVariantWrapper}.
+ * A {@link GenomicVariant} is always one of five kinds:
+ * <ul>
+ *     <li>a {@link GenomicSequenceVariant}, where the REF and ALT sequences are known</li>
+ *     <li>a {@link GenomicSymbolicVariant}, where the ALT allele is a symbol such as {@literal <DEL>}</li>
+ *     <li>a {@link GenomicBreakendVariant}, which joins two {@link GenomicBreakend}</li>
+ *     <li>a {@link GenomicCopyNumberVariant}, which describes the number of copies of a segment carried by a copy
+ *     number allele, such as {@literal <CNV>}</li>
+ *     <li>a {@link GenomicRepeatVariant}, which describes the repeat structure of a tandem repeat allele, such as
+ *     {@literal <CNV:TR>}</li>
+ * </ul>
+ * As this interface is sealed, a {@code switch} over these kinds does not need a default case:
+ * <pre>
+ * String kind = switch (variant) {
+ *     case GenomicSequenceVariant sequenceVariant -> "sequence";
+ *     case GenomicSymbolicVariant symbolicVariant -> "symbolic";
+ *     case GenomicBreakendVariant breakendVariant -> "breakend";
+ *     case GenomicCopyNumberVariant copyNumberVariant -> "copy number";
+ *     case GenomicRepeatVariant repeatVariant -> "repeat";
+ * };
+ * </pre>
+ * Classes needing to add data to a variant should implement {@link GenomicVariantWrapper}.
  * <p>
- * The static factory methods on this interface create sequence and symbolic variants. Breakend ALT alleles (e.g.
+ * The static factory methods on this interface create sequence and symbolic variants. Tandem repeat variants are
+ * created using {@link GenomicRepeatVariant#of} or {@link VcfConverter#convertRepeat}, as they require the repeat
+ * sequences of the allele. The static factory methods on this interface will throw an
+ * {@link IllegalArgumentException} if given a symbolic tandem repeat allele, such as {@literal <CNV:TR>} or
+ * {@literal <STR12>}. Likewise, copy number variants are created using {@link GenomicCopyNumberVariant#of} or
+ * {@link VcfConverter#convertCopyNumber}, as they have a copy number rather than a changeLength, and the static factory
+ * methods on this interface will throw an {@link IllegalArgumentException} if given a copy number allele, such as
+ * {@literal <CNV>} or {@literal <CN0>}. Breakend ALT alleles (e.g.
  * {@literal C[2:321682[} or {@literal C.}) use a unique format to describe the mate of the current break and are only
  * represented by the {@link GenomicBreakendVariant} and its companion {@link GenomicBreakend}. These are created using
  * {@link VcfConverter#convertBreakend} or the {@link VcfBreakendResolver} and the static factory methods on this
@@ -50,7 +74,7 @@ import java.util.Comparator;
  * @author Jules Jacobsen <j.jacobsen@qmul.ac.uk>
  * @author Daniel Danis <daniel.danis@jax.org>
  */
-public sealed interface GenomicVariant extends GenomicRegion permits GenomicSequenceVariant, GenomicSymbolicVariant, GenomicBreakendVariant {
+public sealed interface GenomicVariant extends GenomicRegion permits GenomicSequenceVariant, GenomicSymbolicVariant, GenomicBreakendVariant, GenomicCopyNumberVariant, GenomicRepeatVariant {
 
     String id();
 

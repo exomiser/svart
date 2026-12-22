@@ -13,6 +13,12 @@ public record DefaultSymbolicVariant(Contig contig, String id, Strand strand, Co
         VariantType.requireSymbolic(alt);
         GenomicRegion.requireValid(contig, strand, coordinates);
         VariantType.validateType(ref, alt, variantType);
+        if (variantType.baseType() == VariantType.REPEAT) {
+            throw new IllegalArgumentException("Illegal repeat allele '" + alt + "'. A tandem repeat allele requires its repeat sequences, use GenomicRepeatVariant.of");
+        }
+        if (variantType.baseType() == VariantType.CNV) {
+            throw new IllegalArgumentException("Illegal copy number allele '" + alt + "'. A copy number allele has a copy number and not a changeLength, use GenomicCopyNumberVariant.of");
+        }
         id = GenomicVariant.cacheId(id);
         ref = GenomicVariant.validateRefAllele(ref);
         if (variantType.baseType() == VariantType.DEL && changeLength >= 0) {

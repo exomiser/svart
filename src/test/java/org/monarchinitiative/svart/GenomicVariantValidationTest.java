@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.monarchinitiative.svart.sequence.RepeatAllele;
+import org.monarchinitiative.svart.sequence.RepeatSequence;
 import org.monarchinitiative.svart.variant.CompactSequenceVariant;
 import org.monarchinitiative.svart.variant.DefaultSequenceVariant;
 import org.monarchinitiative.svart.variant.DefaultSymbolicVariant;
@@ -36,7 +38,9 @@ class GenomicVariantValidationTest {
                     GenomicBreakendVariant.of("event",
                             GenomicBreakend.of(TestContigs.chr1, "left", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 101, 100),
                             GenomicBreakend.of(TestContigs.chr2, "right", Strand.POSITIVE, CoordinateSystem.ONE_BASED, 201, 200),
-                            "A", "")
+                            "A", ""),
+                    GenomicRepeatVariant.of(TestContigs.chr1, Strand.POSITIVE, Coordinates.oneBased(101, 130), "", "<CNV:TR>", RepeatAllele.of(RepeatSequence.of("CAG", 30))),
+                    GenomicCopyNumberVariant.of(TestContigs.chr1, Strand.POSITIVE, Coordinates.oneBased(101, 130), "", "<CNV>", AlleleCopyNumber.of(2))
             );
 
     /**
@@ -53,6 +57,10 @@ class GenomicVariantValidationTest {
             // a breakend variant has no coordinates of its own: it is only as valid as its breakends
             case GenomicBreakendVariant v ->
                     () -> new GenomicBreakendVariant(v.eventId(), GenomicBreakend.of(SHORT, v.left().id(), v.left().strand(), v.left().coordinates()), v.right(), v.ref(), v.alt());
+            case GenomicRepeatVariant v ->
+                    () -> new GenomicRepeatVariant(SHORT, v.id(), v.strand(), v.coordinates(), v.ref(), v.alt(), v.repeatAllele());
+            case GenomicCopyNumberVariant v ->
+                    () -> new GenomicCopyNumberVariant(SHORT, v.id(), v.strand(), v.coordinates(), v.ref(), v.alt(), v.copyNumber());
         };
     }
 
